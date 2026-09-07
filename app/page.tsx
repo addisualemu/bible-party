@@ -1,22 +1,27 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import GameScreens from '@/components/game-screens';
+import { motion } from 'motion/react';
+import { ShowSettings, EffectsToggle } from '@/components/show-settings';
+import GameScreens, { Brand } from '@/components/game-screens';
+import { StudioStage } from '@/components/studio-stage';
 import { registerGameTools } from '@/lib/webmcp';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from '@/components/ui/dialog';
 import {
   ArrowRight,
-  BookOpen,
   Check,
   Monitor,
   Smartphone,
-  Sparkles,
   Trophy,
-  Users,
-  X,
+  Zap,
 } from 'lucide-react';
 
-export default function Home() {
+function HomeContent() {
   const [help, setHelp] = useState(false);
   const [code, setCode] = useState('');
   const [route, setRoute] = useState('');
@@ -27,144 +32,170 @@ export default function Home() {
     addEventListener('hashchange', sync);
     return () => removeEventListener('hashchange', sync);
   }, []);
-  if (route && route !== '#') return <GameScreens route={route} />;
   return (
-    <div className="app-shell">
-      <header className="topbar">
-        <a className="brand" href="/">
-          <span className="brand-icon">
-            <BookOpen size={24} />
-          </span>
-          bible<span className="brand-party">party</span>
-          <span className="brand-dot">✦</span>
-        </a>
-        <button className="quiet-button" onClick={() => setHelp(!help)}>
-          How to play <span className="help-circle">?</span>
-        </button>
-      </header>
-      <main className="home-main">
-        <div className="intro">
-          <span className="eyebrow">
-            <span className="live-dot" /> THE EVERYONE’S-INVITED BIBLE GAME
-          </span>
-          <h1>
-            A little faith.
-            <br />A lot of <span>friendly competition.</span>
-          </h1>
-          <p>Gather your people. Grab your phones. Let the good rounds roll.</p>
-        </div>
-        <div className="start-grid">
-          <section className="host-card">
-            <div className="card-heading">
-              <span className="tile-icon">
-                <Monitor size={27} />
-              </span>
-              <span className="small-tag">THE BIG SCREEN</span>
+    <>
+      {route && route !== '#' ? (
+        <GameScreens route={route} />
+      ) : (
+        <div className="app-shell home-show">
+          <StudioStage />
+          <header className="topbar">
+            <Brand />
+            <span className="broadcast-label">
+              <i /> THE LIVE BIBLE QUIZ
+            </span>
+            <div className="home-toolbar">
+              <EffectsToggle />
+              <button className="quiet-button" onClick={() => setHelp(true)}>
+                How to play <span className="help-circle">?</span>
+              </button>
             </div>
-            <h2>Bring everyone together.</h2>
-            <p>Put this screen on the TV and host your own Bible quiz.</p>
-            <div className="setup-preview">
-              <span>
-                <BookOpen size={20} /> A little of everything
-              </span>
-              <span>
-                10 questions <span className="dot-divider">·</span> 20 sec each
-              </span>
-            </div>
-            <button
-              className="primary-button"
-              onClick={() => (location.hash = 'host')}
+          </header>
+          <main className="home-main">
+            <motion.div
+              className="show-title"
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.55 }}
             >
-              Host a game <ArrowRight size={21} />
-            </button>
-            <div className="card-foot">
-              <Users size={16} /> Made for families, friends & church groups
-            </div>
-          </section>
-          <section className="join-card">
-            <div className="card-heading">
-              <span className="tile-icon">
-                <Smartphone size={27} />
+              <span className="eyebrow">
+                <span className="live-dot" /> YOUR PEOPLE. YOUR GAME SHOW.
               </span>
-              <span className="small-tag">YOUR PHONE. YOUR GAME.</span>
+              <h1>
+                <span>BIBLE</span> PARTY
+                <span className="title-star" aria-hidden="true">
+                  ✦
+                </span>
+              </h1>
+              <p>The stage is yours.</p>
+            </motion.div>
+            <div className="start-grid">
+              <motion.section
+                className="host-card"
+                initial={{ opacity: 0, y: 24 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.1 }}
+              >
+                <div className="card-heading">
+                  <span className="tile-icon">
+                    <Monitor size={25} />
+                  </span>
+                  <span className="small-tag">ON THE BIG SCREEN</span>
+                  <span className="card-number">01</span>
+                </div>
+                <h2>Run the show.</h2>
+                <p>Open a room on your TV. Bring everyone into the game.</p>
+                <button
+                  className="primary-button full"
+                  onClick={() => (location.hash = 'host')}
+                >
+                  Host a game <ArrowRight size={20} />
+                </button>
+                <div className="card-foot">
+                  <Trophy size={15} /> Bible trivia · Speed bonuses · Winning
+                  streaks
+                </div>
+              </motion.section>
+              <motion.form
+                className="join-card"
+                initial={{ opacity: 0, y: 24 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.2 }}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (code.length === 6) location.hash = `join/${code}`;
+                }}
+              >
+                <div className="card-heading">
+                  <span className="tile-icon">
+                    <Smartphone size={25} />
+                  </span>
+                  <span className="small-tag">ON YOUR PHONE</span>
+                  <span className="card-number">02</span>
+                </div>
+                <h2>Take your place.</h2>
+                <label htmlFor="room-code">
+                  Enter the 6-digit code on the big screen
+                </label>
+                <div className="join-input-row">
+                  <input
+                    id="room-code"
+                    className="code-input"
+                    placeholder="000 000"
+                    value={code}
+                    onChange={(e) =>
+                      setCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                    }
+                    inputMode="numeric"
+                    autoComplete="off"
+                  />
+                  <button className="dark-button" disabled={code.length !== 6}>
+                    Join <ArrowRight size={20} />
+                  </button>
+                </div>
+                <div className="card-foot">
+                  <Check size={15} /> No downloads. No sign-ups.
+                </div>
+              </motion.form>
             </div>
-            <h2>Got a game code?</h2>
-            <p>Your seat at the table is one code away.</p>
-            <label htmlFor="room-code">ENTER THE 6-DIGIT CODE</label>
-            <input
-              id="room-code"
-              className="code-input"
-              placeholder="000 000"
-              value={code}
-              onChange={(e) =>
-                setCode(e.target.value.replace(/\D/g, '').slice(0, 6))
-              }
-              inputMode="numeric"
-              autoComplete="off"
-              maxLength={6}
-            />
-            <button
-              className="dark-button"
-              disabled={code.length !== 6}
-              onClick={() => (location.hash = `join/${code}`)}
-            >
-              Join the fun <ArrowRight size={21} />
-            </button>
-            <div className="card-foot">
-              <Check size={16} /> No downloads. No sign-ups. Just play.
+            <div className="show-how">
+              <span>
+                <Monitor size={16} /> One big screen
+              </span>
+              <i />
+              <span>
+                <Smartphone size={16} /> A phone for each player
+              </span>
+              <i />
+              <span>
+                <Zap size={16} /> Every second counts
+              </span>
             </div>
-          </section>
+          </main>
+          <footer className="site-footer">
+            <span>BIBLE PARTY</span>
+            <span>Gather your people. Let’s play.</span>
+            <span>✦</span>
+          </footer>
+          <Dialog open={help} onOpenChange={setHelp}>
+            <DialogContent className="game-dialog help-dialog">
+              <span className="eyebrow">BEFORE THE LIGHTS GO UP</span>
+              <DialogTitle>Three steps to showtime.</DialogTitle>
+              <DialogDescription>
+                One host, one big screen, and a phone for every player.
+              </DialogDescription>
+              {[
+                'Host opens a room on the TV.',
+                'Players scan the QR code or enter the room code on their phones.',
+                'Tap an answer, build a streak, and race to the top.',
+              ].map((step, i) => (
+                <p className="help-step" key={step}>
+                  <b>{i + 1}</b>
+                  {step}
+                </p>
+              ))}
+              <p className="muted-note">
+                Earn 500 points for a correct answer, up to 500 for speed, and
+                up to 500 extra for a streak. Each answer comes with a Bible
+                reference.
+              </p>
+              <button
+                className="primary-button full"
+                onClick={() => setHelp(false)}
+              >
+                Ready to play <ArrowRight size={20} />
+              </button>
+            </DialogContent>
+          </Dialog>
         </div>
-        <div className="play-ribbon">
-          <span>
-            <span className="ribbon-icon">
-              <Smartphone size={22} />
-            </span>
-            One phone per player
-          </span>
-          <span>
-            <span className="ribbon-icon">
-              <Sparkles size={22} />
-            </span>
-            Quick questions. Big moments.
-          </span>
-          <span>
-            <span className="ribbon-icon">
-              <Trophy size={22} />
-            </span>
-            A little glory up for grabs
-          </span>
-        </div>
-      </main>
-      <footer className="site-footer">
-        <span>GOOD TIMES. GREAT STORIES. ONE GOOD BOOK.</span>
-        <span>
-          Made to play together <span className="footer-star">✦</span>
-        </span>
-      </footer>
-      <Dialog open={help} onOpenChange={setHelp}>
-        <DialogContent className="game-dialog help-dialog">
-          <span className="eyebrow">A LITTLE HEALTHY COMPETITION</span>
-          <DialogTitle>Three steps to game time.</DialogTitle>
-          {[
-            'Host opens a room on the TV.',
-            'Players join with the room code on their phones.',
-            'Answer quickly, build a streak, and climb the leaderboard.',
-          ].map((step, i) => (
-            <p className="help-step" key={step}>
-              <b>{i + 1}</b>
-              {step}
-            </p>
-          ))}
-          <p className="muted-note">
-            500 points per correct answer, up to 500 for speed, and up to 500
-            extra for a streak. Every reveal includes a Bible reference.
-          </p>
-          <button className="primary-button" onClick={() => setHelp(false)}>
-            Let’s play <ArrowRight size={20} />
-          </button>
-        </DialogContent>
-      </Dialog>
-    </div>
+      )}
+    </>
+  );
+}
+export default function Home() {
+  return (
+    <ShowSettings>
+      <HomeContent />
+    </ShowSettings>
   );
 }

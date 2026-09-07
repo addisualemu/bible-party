@@ -3,9 +3,9 @@ import './globals.css';
 import './game.css';
 
 export const metadata: Metadata = {
-  title: 'Bible Party — Bring everyone together',
+  title: 'Bible Party — The live Bible quiz show',
   description:
-    'A live Bible trivia game for your TV and everyone’s phone. Join a room, answer together, and celebrate what you know.',
+    'Your people. Your game show. Host Bible trivia on the big screen, join on your phone, and race for the crown.',
 };
 
 export default function RootLayout({
