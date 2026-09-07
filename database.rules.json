@@ -1,0 +1,237 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "bibleParty": {
+      "rooms": {
+        "$code": {
+          "meta": {
+            ".read": "auth != null",
+            ".write": "auth != null && !data.exists() && newData.exists() && newData.child('hostUid').val() === auth.uid && $code.matches(/^[0-9]{6}$/)",
+            ".validate": "newData.hasChildren(['hostUid','createdAt','expiresAt','settings'])",
+            "hostUid": {
+              ".validate": "newData.isString() && newData.val() === auth.uid"
+            },
+            "createdAt": {
+              ".validate": "newData.isNumber() && newData.val() === now"
+            },
+            "expiresAt": {
+              ".validate": "newData.isNumber() && newData.val() > now && newData.val() <= now + 43260000"
+            },
+            "settings": {
+              ".validate": "newData.hasChildren(['category','difficulty','rounds','seconds'])",
+              "category": {
+                ".validate": "newData.val() === 'All Scripture' || newData.val() === 'Old Testament' || newData.val() === 'New Testament' || newData.val() === 'Life of Jesus'"
+              },
+              "difficulty": {
+                ".validate": "newData.val() === 'mixed' || newData.val() === 'easy' || newData.val() === 'medium' || newData.val() === 'hard'"
+              },
+              "rounds": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 36 && newData.val() % 1 === 0"
+              },
+              "seconds": {
+                ".validate": "newData.val() === 10 || newData.val() === 20 || newData.val() === 30"
+              },
+              "$other": {
+                ".validate": false
+              }
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "state": {
+            ".read": "(auth != null && (root.child('bibleParty/rooms').child($code).child('meta/hostUid').val() === auth.uid || root.child('bibleParty/rooms').child($code).child('players').child(auth.uid).exists())) && root.child('bibleParty/rooms').child($code).child('meta/expiresAt').val() > now",
+            ".write": "auth != null && root.child('bibleParty/rooms').child($code).child('meta/hostUid').val() === auth.uid && root.child('bibleParty/rooms').child($code).child('meta/expiresAt').val() > now && newData.exists()",
+            ".validate": "newData.hasChildren(['phase','index','startedAt','durationMs']) && ((!data.exists() && newData.child('phase').val() === 'lobby' && newData.child('index').val() === -1) || (data.exists() && newData.child('phase').val() === 'closed') || ((data.child('phase').val() === 'lobby' || data.child('phase').val() === 'reveal') && newData.child('phase').val() === 'question' && newData.child('index').val() === data.child('index').val() + 1 && newData.child('index').val() < root.child('bibleParty/rooms').child($code).child('meta/settings/rounds').val() && newData.child('startedAt').val() === now && newData.child('question').exists()) || (newData.child('index').val() === data.child('index').val() && newData.child('startedAt').val() === data.child('startedAt').val() && ((data.child('phase').val() === 'question' && newData.child('phase').val() === 'closing') || (data.child('phase').val() === 'closing' && newData.child('phase').val() === 'reveal') || (data.child('phase').val() === 'reveal' && newData.child('phase').val() === 'finished' && data.child('index').val() === root.child('bibleParty/rooms').child($code).child('meta/settings/rounds').val() - 1))))",
+            "phase": {
+              ".validate": "newData.isString()"
+            },
+            "index": {
+              ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= -1 && newData.val() < 36"
+            },
+            "startedAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "durationMs": {
+              ".validate": "newData.val() === root.child('bibleParty/rooms').child($code).child('meta/settings/seconds').val() * 1000"
+            },
+            "question": {
+              ".validate": "newData.hasChildren(['id','category','difficulty','question','options'])",
+              "id": {
+                ".validate": "newData.isString()"
+              },
+              "category": {
+                ".validate": "newData.isString()"
+              },
+              "difficulty": {
+                ".validate": "newData.isString()"
+              },
+              "question": {
+                ".validate": "newData.isString() && newData.val().length <= 300"
+              },
+              "options": {
+                ".validate": "newData.hasChildren(['0','1','2','3'])",
+                "$option": {
+                  ".validate": "($option === '0' || $option === '1' || $option === '2' || $option === '3') && newData.isString() && newData.val().length <= 150"
+                }
+              },
+              "$other": {
+                ".validate": false
+              }
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "players": {
+            ".read": "(auth != null && (root.child('bibleParty/rooms').child($code).child('meta/hostUid').val() === auth.uid || root.child('bibleParty/rooms').child($code).child('players').child(auth.uid).exists())) && root.child('bibleParty/rooms').child($code).child('meta/expiresAt').val() > now",
+            "$uid": {
+              ".read": "auth != null && auth.uid === $uid",
+              ".write": "auth != null && auth.uid === $uid && auth.uid !== root.child('bibleParty/rooms').child($code).child('meta/hostUid').val() && !data.exists() && newData.exists() && root.child('bibleParty/rooms').child($code).child('meta/expiresAt').val() > now && root.child('bibleParty/rooms').child($code).child('state/phase').val() === 'lobby'",
+              ".validate": "newData.hasChildren(['name','avatar','joinedAt'])",
+              "name": {
+                ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 18"
+              },
+              "avatar": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 11 && newData.val() % 1 === 0"
+              },
+              "joinedAt": {
+                ".validate": "newData.val() === now"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "presence": {
+            ".read": "(auth != null && (root.child('bibleParty/rooms').child($code).child('meta/hostUid').val() === auth.uid || root.child('bibleParty/rooms').child($code).child('players').child(auth.uid).exists())) && root.child('bibleParty/rooms').child($code).child('meta/expiresAt').val() > now",
+            "$uid": {
+              "$connection": {
+                ".write": "(auth != null && (root.child('bibleParty/rooms').child($code).child('meta/hostUid').val() === auth.uid || root.child('bibleParty/rooms').child($code).child('players').child(auth.uid).exists())) && auth.uid === $uid && root.child('bibleParty/rooms').child($code).child('meta/expiresAt').val() > now",
+                ".validate": "newData.hasChildren(['online','lastSeen'])",
+                "online": {
+                  ".validate": "newData.isBoolean()"
+                },
+                "lastSeen": {
+                  ".validate": "newData.isNumber() && newData.val() === now"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              }
+            }
+          },
+          "private": {
+            ".read": "auth != null && root.child('bibleParty/rooms').child($code).child('meta/hostUid').val() === auth.uid && root.child('bibleParty/rooms').child($code).child('meta/expiresAt').val() > now",
+            ".write": "auth != null && root.child('bibleParty/rooms').child($code).child('meta/hostUid').val() === auth.uid && root.child('bibleParty/rooms').child($code).child('meta/expiresAt').val() > now && !data.exists() && newData.exists()",
+            ".validate": "newData.hasChildren(['deck'])",
+            "deck": {
+              ".validate": "newData.hasChildren(['0'])",
+              "$index": {
+                ".validate": "$index.matches(/^([0-9]|[12][0-9]|3[0-5])$/) && newData.hasChildren(['id','category','difficulty','question','options','correctIndex','reference','explanation'])",
+                "id": {
+                  ".validate": "newData.isString() && newData.val().length <= 40"
+                },
+                "category": {
+                  ".validate": "newData.isString() && newData.val().length <= 40"
+                },
+                "difficulty": {
+                  ".validate": "newData.val() === 'easy' || newData.val() === 'medium' || newData.val() === 'hard'"
+                },
+                "question": {
+                  ".validate": "newData.isString() && newData.val().length <= 300"
+                },
+                "options": {
+                  ".validate": "newData.hasChildren(['0','1','2','3'])",
+                  "$option": {
+                    ".validate": "($option === '0' || $option === '1' || $option === '2' || $option === '3') && newData.isString() && newData.val().length <= 150"
+                  }
+                },
+                "$other": {
+                  ".validate": false
+                },
+                "correctIndex": {
+                  ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3 && newData.val() % 1 === 0"
+                },
+                "reference": {
+                  ".validate": "newData.isString() && newData.val().length <= 100"
+                },
+                "explanation": {
+                  ".validate": "newData.isString() && newData.val().length <= 600"
+                }
+              }
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "answers": {
+            ".read": "auth != null && root.child('bibleParty/rooms').child($code).child('meta/hostUid').val() === auth.uid && root.child('bibleParty/rooms').child($code).child('meta/expiresAt').val() > now",
+            "$round": {
+              "$uid": {
+                ".read": "auth != null && auth.uid === $uid && root.child('bibleParty/rooms').child($code).child('meta/expiresAt').val() > now",
+                ".write": "auth != null && auth.uid === $uid && root.child('bibleParty/rooms').child($code).child('players').child($uid).exists() && root.child('bibleParty/rooms').child($code).child('meta/expiresAt').val() > now && !data.exists() && newData.exists() && root.child('bibleParty/rooms').child($code).child('state/phase').val() === 'question' && $round === 'q' + root.child('bibleParty/rooms').child($code).child('state/index').val() && now >= root.child('bibleParty/rooms').child($code).child('state/startedAt').val() && now < root.child('bibleParty/rooms').child($code).child('state/startedAt').val() + root.child('bibleParty/rooms').child($code).child('state/durationMs').val()",
+                ".validate": "newData.hasChildren(['choice','submittedAt'])",
+                "choice": {
+                  ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3 && newData.val() % 1 === 0"
+                },
+                "submittedAt": {
+                  ".validate": "newData.isNumber() && newData.val() === now"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              }
+            }
+          },
+          "results": {
+            ".read": "(auth != null && (root.child('bibleParty/rooms').child($code).child('meta/hostUid').val() === auth.uid || root.child('bibleParty/rooms').child($code).child('players').child(auth.uid).exists())) && root.child('bibleParty/rooms').child($code).child('meta/expiresAt').val() > now",
+            "$round": {
+              ".write": "auth != null && root.child('bibleParty/rooms').child($code).child('meta/hostUid').val() === auth.uid && root.child('bibleParty/rooms').child($code).child('meta/expiresAt').val() > now && !data.exists() && newData.exists() && root.child('bibleParty/rooms').child($code).child('state/phase').val() === 'closing' && $round === 'q' + root.child('bibleParty/rooms').child($code).child('state/index').val()",
+              ".validate": "newData.hasChildren(['correctIndex','reference','explanation','points'])",
+              "correctIndex": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3 && newData.val() % 1 === 0"
+              },
+              "reference": {
+                ".validate": "newData.isString() && newData.val().length <= 100"
+              },
+              "explanation": {
+                ".validate": "newData.isString() && newData.val().length <= 600"
+              },
+              "points": {
+                "$uid": {
+                  ".validate": "root.child('bibleParty/rooms').child($code).child('players').child($uid).exists() && newData.hasChildren(['points','correct','streak','speedBonus','streakBonus'])",
+                  "points": {
+                    ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1500 && newData.val() % 1 === 0"
+                  },
+                  "correct": {
+                    ".validate": "newData.isBoolean()"
+                  },
+                  "streak": {
+                    ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 36 && newData.val() % 1 === 0"
+                  },
+                  "speedBonus": {
+                    ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 500 && newData.val() % 1 === 0"
+                  },
+                  "streakBonus": {
+                    ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 500 && newData.val() % 1 === 0"
+                  },
+                  "$other": {
+                    ".validate": false
+                  }
+                }
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    }
+  }
+}

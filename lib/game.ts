@@ -1,0 +1,307 @@
+import {
+  get,
+  ref,
+  set,
+  update,
+  remove,
+  serverTimestamp,
+  onValue,
+  onDisconnect,
+  runTransaction,
+} from 'firebase/database';
+import { identity, services } from './firebase';
+import { scoreRound, selectDeck } from './scoring';
+import type {
+  Answer,
+  GameState,
+  Meta,
+  Player,
+  Question,
+  RoomView,
+  RoundResult,
+  Settings,
+} from './types';
+
+export const ROOM_ROOT = 'bibleParty/rooms';
+const roomRef = (code: string, child = '') =>
+  ref(services().db, `${ROOM_ROOT}/${code}${child ? '/' + child : ''}`);
+const requireCode = (code: string) => {
+  if (!/^\d{6}$/.test(code))
+    throw new Error('Enter the six-digit code shown on the big screen.');
+};
+export async function createRoom(settings: Settings) {
+  const uid = await identity();
+  const { QUESTIONS } = await import('./questions');
+  const deck = selectDeck(QUESTIONS, settings);
+  if (!deck.length)
+    throw new Error(
+      'There are no questions in that selection. Choose another topic.',
+    );
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = String(
+      100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000),
+    );
+    if ((await get(roomRef(code, 'meta'))).exists()) continue;
+    const now =
+      Date.now() +
+      ((await get(ref(services().db, '.info/serverTimeOffset'))).val() ?? 0);
+    try {
+      await set(roomRef(code, 'meta'), {
+        hostUid: uid,
+        createdAt: serverTimestamp(),
+        expiresAt: now + 12 * 60 * 60 * 1000,
+        settings: { ...settings, rounds: deck.length },
+      });
+    } catch (error) {
+      if ((await get(roomRef(code, 'meta'))).exists()) continue;
+      throw error;
+    }
+    await update(roomRef(code), {
+      private: { deck },
+      state: {
+        phase: 'lobby',
+        index: -1,
+        startedAt: 0,
+        durationMs: settings.seconds * 1000,
+      },
+    });
+    return { code, uid };
+  }
+  throw new Error('Couldn’t find a free game code. Please try again.');
+}
+export async function joinRoom(code: string, name: string, avatar: number) {
+  requireCode(code);
+  name = name.trim();
+  if (name.length < 2 || name.length > 18)
+    throw new Error('Choose a name with 2–18 characters.');
+  if (!Number.isInteger(avatar) || avatar < 0 || avatar > 11)
+    throw new Error('Choose an avatar.');
+  const uid = await identity();
+  const meta = (await get(roomRef(code, 'meta'))).val() as Meta | null;
+  if (!meta)
+    throw new Error(
+      'That room wasn’t found. Double-check the code on the big screen.',
+    );
+  if (meta.hostUid === uid)
+    throw new Error(
+      'The host screen can’t join as a player. Use your phone or another browser.',
+    );
+  const playerRef = roomRef(code, `players/${uid}`);
+  if (!(await get(playerRef)).exists())
+    await set(playerRef, { name, avatar, joinedAt: serverTimestamp() });
+  return { code, uid };
+}
+export async function readMeta(code: string) {
+  requireCode(code);
+  await identity();
+  return (await get(roomRef(code, 'meta'))).val() as Meta | null;
+}
+
+export function watchRoom(
+  code: string,
+  uid: string,
+  host: boolean,
+  changed: (patch: Partial<RoomView>) => void,
+  failed: (e: Error) => void,
+) {
+  const stops = ['meta', 'state', 'players', 'results'].map((key) =>
+    onValue(
+      roomRef(code, key),
+      (snap) =>
+        changed({
+          [key]: snap.val() ?? (key === 'state' || key === 'meta' ? null : {}),
+        }),
+      failed,
+    ),
+  );
+  stops.push(
+    onValue(
+      roomRef(code, 'presence'),
+      (snap) => {
+        const presence: RoomView['presence'] = {};
+        const connections = (snap.val() ?? {}) as Record<
+          string,
+          Record<string, { online: boolean; lastSeen: number }>
+        >;
+        for (const [id, sessions] of Object.entries(connections))
+          presence[id] = {
+            online: Object.values(sessions).some((s) => s.online),
+            lastSeen: Math.max(
+              0,
+              ...Object.values(sessions).map((s) => s.lastSeen),
+            ),
+          };
+        changed({ presence });
+      },
+      failed,
+    ),
+  );
+  if (!host) {
+    // Listen only to this player's answers; answer lists are private to the host.
+    let stopAnswer = () => {};
+    const stopState = onValue(
+      roomRef(code, 'state'),
+      (snap) => {
+        stopAnswer();
+        const state = snap.val() as GameState | null;
+        if (state && state.index >= 0)
+          stopAnswer = onValue(
+            roomRef(code, `answers/q${state.index}/${uid}`),
+            (answer) =>
+              changed({
+                ownAnswers: answer.exists()
+                  ? { [`q${state.index}`]: answer.val() }
+                  : {},
+              }),
+            failed,
+          );
+      },
+      failed,
+    );
+    stops.push(() => {
+      stopState();
+      stopAnswer();
+    });
+  } else {
+    let stopAnswers = () => {};
+    stops.push(
+      onValue(
+        roomRef(code, 'state'),
+        (snap) => {
+          stopAnswers();
+          changed({ answers: {} });
+          const state = snap.val() as GameState | null;
+          if (state && state.index >= 0)
+            stopAnswers = onValue(
+              roomRef(code, `answers/q${state.index}`),
+              (answers) => changed({ answers: answers.val() ?? {} }),
+              failed,
+            );
+        },
+        failed,
+      ),
+    );
+    stops.push(() => stopAnswers());
+  }
+  return () => stops.forEach((stop) => stop());
+}
+export function watchConnection(
+  code: string,
+  uid: string,
+  changed: (connected: boolean) => void,
+  offset: (ms: number) => void,
+  failed: (e: Error) => void,
+) {
+  const db = services().db;
+  let presence = roomRef(code, `presence/${uid}/${crypto.randomUUID()}`);
+  let stopped = false;
+  const stop = onValue(ref(db, '.info/connected'), async (snap) => {
+    const connected = snap.val() === true;
+    changed(connected);
+    if (connected)
+      try {
+        const current = roomRef(code, `presence/${uid}/${crypto.randomUUID()}`);
+        presence = current;
+        await onDisconnect(current).remove();
+        if (!stopped)
+          await set(current, { online: true, lastSeen: serverTimestamp() });
+      } catch (e) {
+        if (!stopped) failed(e as Error);
+      }
+  });
+  const stopOffset = onValue(ref(db, '.info/serverTimeOffset'), (snap) =>
+    offset(snap.val() ?? 0),
+  );
+  return () => {
+    stopped = true;
+    stop();
+    stopOffset();
+    void remove(presence).catch(() => {});
+  };
+}
+export async function startNext(code: string) {
+  const [stateSnap, deckSnap, players] = await Promise.all([
+    get(roomRef(code, 'state')),
+    get(roomRef(code, 'private/deck')),
+    get(roomRef(code, 'players')),
+  ]);
+  const old = stateSnap.val() as GameState;
+  if (!players.exists())
+    throw new Error('Invite at least one player before starting.');
+  if (!['lobby', 'reveal'].includes(old.phase)) return;
+  const deck = deckSnap.val() as Question[];
+  const index = old.index + 1;
+  const result = await runTransaction(
+    roomRef(code, 'state'),
+    (current) => {
+      current ??= old; // The SDK may initially invoke a transaction with an empty local cache.
+      if (current.index !== old.index || current.phase !== old.phase) return;
+      if (index >= deck.length) return { ...current, phase: 'finished' };
+      const { id, category, difficulty, question, options } = deck[index];
+      return {
+        phase: 'question',
+        index,
+        durationMs: old.durationMs,
+        startedAt: serverTimestamp(),
+        question: { id, category, difficulty, question, options },
+      };
+    },
+    { applyLocally: false },
+  );
+  if (!result.committed)
+    throw new Error('The round already changed. Your screen will catch up.');
+}
+export async function submitAnswer(
+  code: string,
+  index: number,
+  choice: number,
+) {
+  const uid = await identity();
+  if (!Number.isInteger(choice) || choice < 0 || choice > 3)
+    throw new Error('Choose one of the four answers.');
+  await set(roomRef(code, `answers/q${index}/${uid}`), {
+    choice,
+    submittedAt: serverTimestamp(),
+  });
+}
+export async function revealRound(code: string) {
+  let state = (await get(roomRef(code, 'state'))).val() as GameState;
+  if (state.phase === 'question') {
+    const result = await runTransaction(
+      roomRef(code, 'state'),
+      (current) => {
+        current ??= state;
+        return current.phase === 'question' && current.index === state.index
+          ? { ...current, phase: 'closing' }
+          : undefined;
+      },
+      { applyLocally: false },
+    );
+    if (!result.committed) return;
+    state = result.snapshot.val() as GameState;
+  }
+  if (state.phase !== 'closing') return;
+  const [question, players, answers, previous] = await Promise.all([
+    get(roomRef(code, `private/deck/${state.index}`)),
+    get(roomRef(code, 'players')),
+    get(roomRef(code, `answers/q${state.index}`)),
+    state.index > 0
+      ? get(roomRef(code, `results/q${state.index - 1}`))
+      : Promise.resolve(null),
+  ]);
+  const scored = scoreRound(
+    question.val() as Question,
+    (players.val() as Record<string, Player>) ?? {},
+    (answers.val() as Record<string, Answer>) ?? {},
+    state.startedAt,
+    state.durationMs,
+    previous?.val() as RoundResult | undefined,
+  );
+  await update(roomRef(code), {
+    state: { ...state, phase: 'reveal' },
+    [`results/q${state.index}`]: scored,
+  });
+}
+export async function closeRoom(code: string) {
+  await update(roomRef(code, 'state'), { phase: 'closed' });
+}
