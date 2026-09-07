@@ -6,6 +6,8 @@ import { EffectsToggle, useShowEffects } from '@/components/show-settings';
 import { StudioStage } from '@/components/studio-stage';
 import { playShowCue } from '@/lib/show-audio';
 import { FinaleBurst } from '@/components/finale-burst';
+import { loadQuestionBank } from '@/lib/question-bank';
+import type { Question } from '@/lib/types';
 import {
   ArrowLeft,
   ArrowRight,
@@ -131,9 +133,29 @@ function HostSetup() {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const available =
-    (settings.category === 'All Scripture' ? 36 : 12) /
-    (settings.difficulty === 'mixed' ? 1 : 3);
+  const [bank, setBank] = useState<Question[] | null>(null);
+  const [bankAttempt, setBankAttempt] = useState(0);
+  useEffect(() => {
+    let stopped = false;
+    setBank(null);
+    setError('');
+    void loadQuestionBank()
+      .then((questions) => {
+        if (!stopped) setBank(questions);
+      })
+      .catch((e) => {
+        if (!stopped) setError(friendlyError(e));
+      });
+    return () => {
+      stopped = true;
+    };
+  }, [bankAttempt]);
+  const available = (bank ?? []).filter(
+    (q) =>
+      (settings.category === 'All Scripture' ||
+        q.category === settings.category) &&
+      (settings.difficulty === 'mixed' || q.difficulty === settings.difficulty),
+  ).length;
   async function create() {
     if (busy) return;
     setBusy(true);
@@ -219,9 +241,11 @@ function HostSetup() {
         <div className="setup-note">
           <Sparkles size={19} />
           <span>
-            {Math.min(available, settings.rounds)} unique questions · shuffled
-            answers · speed & streak bonuses
-            {available < settings.rounds && (
+            {bank === null
+              ? 'Loading the question bank…'
+              : `${Math.min(available, settings.rounds)} unique questions`}{' '}
+            · shuffled answers · speed & streak bonuses
+            {bank !== null && available < settings.rounds && (
               <small>
                 This collection has {available} questions, so we’ll play them
                 all.
@@ -230,9 +254,23 @@ function HostSetup() {
           </span>
         </div>
         <ErrorMessage message={error} />
+        {bank === null && error && (
+          <button
+            className="secondary-button full"
+            onClick={() => setBankAttempt((n) => n + 1)}
+          >
+            Reload question bank
+          </button>
+        )}
+        {bank !== null && available === 0 && (
+          <p className="error-banner" role="status">
+            No active questions match these settings. Choose another collection
+            or add questions in the manager.
+          </p>
+        )}
         <button
           className="primary-button full"
-          disabled={busy}
+          disabled={busy || bank === null || available === 0}
           onClick={create}
         >
           {busy ? (
@@ -246,7 +284,10 @@ function HostSetup() {
           )}
         </button>
         <p className="muted-note">
-          Next up: a code and QR for everyone to join.
+          Next up: a code and QR for everyone to join.{' '}
+          <a href="#questions" className="manager-text-button">
+            Manage questions ↗
+          </a>
         </p>
       </section>
     </main>

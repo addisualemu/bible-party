@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import './game.css';
+import './manager.css';
 
 export const metadata: Metadata = {
   title: 'Bible Party — The live Bible quiz show',

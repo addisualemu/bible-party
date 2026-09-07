@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { ShowSettings, EffectsToggle } from '@/components/show-settings';
 import GameScreens, { Brand } from '@/components/game-screens';
@@ -21,6 +21,8 @@ import {
   Zap,
 } from 'lucide-react';
 
+const QuestionManager = lazy(() => import('@/components/question-manager'));
+
 function HomeContent() {
   const [help, setHelp] = useState(false);
   const [code, setCode] = useState('');
@@ -34,7 +36,17 @@ function HomeContent() {
   }, []);
   return (
     <>
-      {route && route !== '#' ? (
+      {route === '#questions' ? (
+        <Suspense
+          fallback={
+            <div className="manager-loading-page">
+              Opening question manager…
+            </div>
+          }
+        >
+          <QuestionManager />
+        </Suspense>
+      ) : route && route !== '#' ? (
         <GameScreens route={route} />
       ) : (
         <div className="app-shell home-show">
@@ -155,7 +167,7 @@ function HomeContent() {
           <footer className="site-footer">
             <span>BIBLE PARTY</span>
             <span>Gather your people. Let’s play.</span>
-            <span>✦</span>
+            <a href="#questions">Question manager ↗</a>
           </footer>
           <Dialog open={help} onOpenChange={setHelp}>
             <DialogContent className="game-dialog help-dialog">

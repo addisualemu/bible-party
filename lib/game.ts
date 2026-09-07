@@ -12,6 +12,7 @@ import {
 import { identity, services } from './firebase';
 import { scoreRound, selectDeck } from './scoring';
 import { readServerTimeOffset } from './server-time';
+import { loadQuestionBank } from './question-bank';
 import type {
   Answer,
   GameState,
@@ -32,8 +33,7 @@ const requireCode = (code: string) => {
 };
 export async function createRoom(settings: Settings) {
   const uid = await identity();
-  const { QUESTIONS } = await import('./questions');
-  const deck = selectDeck(QUESTIONS, settings);
+  const deck = selectDeck(await loadQuestionBank(), settings);
   if (!deck.length)
     throw new Error(
       'There are no questions in that selection. Choose another topic.',

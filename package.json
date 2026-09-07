@@ -12,7 +12,7 @@
     "lint": "oxlint",
     "format": "oxfmt",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/scoring.test.mjs",
+    "test": "node --test tests/scoring.test.mjs tests/question-catalog.test.mjs",
     "test:rules": "node --test tests/database.test.mjs",
     "test:live": "node --experimental-strip-types scripts/live-smoke.mjs"
   },

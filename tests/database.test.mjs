@@ -52,6 +52,156 @@ const db = (uid) =>
   uid
     ? env.authenticatedContext(uid).database()
     : env.unauthenticatedContext().database();
+const catalogPath = 'bibleParty/questionBank';
+const manager = (uid = 'editor', overrides = {}) =>
+  env
+    .authenticatedContext(uid, {
+      email: 'manager@example.com',
+      email_verified: true,
+      firebase: { sign_in_provider: 'google.com' },
+      ...overrides,
+    })
+    .database();
+const catalogQuestion = { ...privateQuestion, enabled: true };
+const catalogUpdate = (questions, revision = 2) => ({
+  revision,
+  updatedAt: serverTimestamp(),
+  updatedBy: 'editor',
+  questions,
+});
+async function seedCatalog() {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await set(ref(ctx.database(), 'bibleParty/managerAccess'), {
+      ownerEmail: 'manager@example.com',
+    });
+    await set(ref(ctx.database(), catalogPath), {
+      revision: 1,
+      updatedAt: 1,
+      updatedBy: 'seed',
+      questions: { 'test-1': catalogQuestion },
+    });
+  });
+}
+test('catalog access requires an approved, verified Google identity and cannot be self-granted', async () => {
+  await seedCatalog();
+  const valid = catalogUpdate({ 'test-1': catalogQuestion });
+  await assertFails(get(ref(db(), catalogPath)));
+  await assertSucceeds(get(ref(db('player'), catalogPath)));
+  await assertSucceeds(get(ref(manager(), 'bibleParty/managerAccess')));
+  for (const actor of [
+    db('player'),
+    manager('other', { email: 'other@example.com' }),
+    manager('unverified', { email_verified: false }),
+    manager('password', { firebase: { sign_in_provider: 'password' } }),
+  ]) {
+    await assertFails(get(ref(actor, 'bibleParty/managerAccess')));
+    await assertFails(set(ref(actor, catalogPath), valid));
+    await assertFails(
+      set(
+        ref(actor, 'bibleParty/managerAccess/ownerEmail'),
+        'other@example.com',
+      ),
+    );
+  }
+  await assertFails(
+    set(
+      ref(manager(), 'bibleParty/managerAccess/ownerEmail'),
+      'other@example.com',
+    ),
+  );
+  await assertSucceeds(set(ref(manager(), catalogPath), valid));
+});
+test('catalog rules enforce metadata, schema and whole-bank revisions, including narrow writes', async () => {
+  await seedCatalog();
+  const target = ref(manager(), catalogPath);
+  for (const patch of [
+    { question: 'x'.repeat(301) },
+    { correctIndex: 4 },
+    { extra: true },
+    { id: 'mismatch' },
+    { options: ['A', 'B', 'C', 'D', 'E'] },
+    { options: ['A', 'A', 'C', 'D'] },
+    { enabled: 'yes' },
+  ]) {
+    await assertFails(
+      set(
+        target,
+        catalogUpdate({ 'test-1': { ...catalogQuestion, ...patch } }),
+      ),
+    );
+  }
+  await assertFails(set(target, catalogUpdate('invalid')));
+  await assertFails(
+    set(target, {
+      ...catalogUpdate({ 'test-1': catalogQuestion }),
+      updatedBy: 'imposter',
+    }),
+  );
+  await assertFails(
+    set(target, catalogUpdate({ 'test-1': catalogQuestion }, 1)),
+  );
+  await assertFails(
+    set(
+      ref(manager(), `${catalogPath}/questions/test-1/question`),
+      'Bypass revision?',
+    ),
+  );
+  await assertFails(remove(ref(manager(), `${catalogPath}/questions/test-1`)));
+  await assertFails(remove(target));
+  await assertSucceeds(
+    set(
+      target,
+      catalogUpdate({ 'test-1': { ...catalogQuestion, enabled: false } }),
+    ),
+  );
+  await assertFails(
+    set(target, catalogUpdate({ 'test-1': catalogQuestion }, 2)),
+  );
+  await assertSucceeds(set(target, catalogUpdate({}, 3)));
+  const empty = (await get(target)).val();
+  assert.equal(empty.revision, 3);
+  assert.equal(empty.questions, undefined);
+});
+test('invalid catalog batch is all-or-nothing, and edits do not alter an existing room deck', async () => {
+  await seedCatalog();
+  const target = ref(manager(), catalogPath);
+  await env.withSecurityRulesDisabled((ctx) =>
+    set(ref(ctx.database(), 'bibleParty/rooms/888888/private/deck'), [
+      privateQuestion,
+    ]),
+  );
+  await assertFails(
+    set(
+      target,
+      catalogUpdate({
+        'test-1': catalogQuestion,
+        valid: { ...catalogQuestion, id: 'valid' },
+        bad: { ...catalogQuestion, id: 'bad', correctIndex: 8 },
+      }),
+    ),
+  );
+  assert.equal((await get(target)).val().revision, 1);
+  assert.equal(
+    (await get(ref(manager(), `${catalogPath}/questions/valid`))).exists(),
+    false,
+  );
+  await assertSucceeds(
+    set(
+      target,
+      catalogUpdate({
+        'test-1': { ...catalogQuestion, question: 'Revised question?' },
+      }),
+    ),
+  );
+  await env.withSecurityRulesDisabled(async (ctx) =>
+    assert.deepEqual(
+      (
+        await get(ref(ctx.database(), 'bibleParty/rooms/888888/private/deck'))
+      ).val(),
+      [privateQuestion],
+    ),
+  );
+});
 test('complete two-player game, immutable answers and host-only controls', async () => {
   const host = db('host'),
     a = db('anna'),
