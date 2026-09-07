@@ -94,9 +94,10 @@ function Picker({
   options: { value: string; label: string }[];
   onChange: (value: string) => void;
 }) {
+  const labelId = `label-${label.toLowerCase().replace(/\s+/g, '-')}`;
   return (
     <div className="field">
-      <span className="field-label" id={`label-${label}`}>
+      <span className="field-label" id={labelId}>
         {label}
       </span>
       <Select
@@ -104,10 +105,7 @@ function Picker({
         onValueChange={(value) => value != null && onChange(value)}
         items={options}
       >
-        <SelectTrigger
-          className="game-select"
-          aria-labelledby={`label-${label}`}
-        >
+        <SelectTrigger className="game-select" aria-labelledby={labelId}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent className="game-select-menu">

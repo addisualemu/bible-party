@@ -12,6 +12,7 @@ import {
   serverTimestamp,
 } from 'firebase/database';
 import { readFile } from 'node:fs/promises';
+import { readServerTimeOffset } from '../lib/server-time.ts';
 const source = await readFile(
   new URL('../lib/firebase.ts', import.meta.url),
   'utf8',
@@ -66,10 +67,14 @@ try {
   }
   assert.ok(code);
   const path = `bibleParty/rooms/${code}`;
+  // Exercise the exact clock lookup used by Create game room. A get() on
+  // .info/serverTimeOffset rejects with "Invalid token in path" on production.
+  const offset = await readServerTimeOffset(host.db);
+  assert.ok(Number.isFinite(offset));
   await set(ref(host.db, `${path}/meta`), {
     hostUid: host.uid,
     createdAt: serverTimestamp(),
-    expiresAt: Date.now() + 3600000,
+    expiresAt: Date.now() + offset + 3600000,
     settings: {
       category: 'All Scripture',
       difficulty: 'mixed',

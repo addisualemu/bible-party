@@ -35,6 +35,8 @@ npx firebase emulators:start --only database,auth --project demo-bible-party
 npm run test:rules
 ```
 
+`npm run test:live` uses the configured live Firebase project for a temporary game and removes its test room and anonymous accounts afterward. It exercises the same server-clock metadata reader as room creation, in addition to multiplayer delivery and access controls.
+
 The rule suite verifies the full two-player game, private answers, duplicate and malformed submissions, ownership, deadlines, expiry, presence, and result bounds. Tests reset only the `demo-bible-party` emulator namespace. An optional browser emulator mode is available on localhost using `?emulator=1`; use separate browser profiles for players. That mode uses the configured Firebase project namespace, so run its emulators with `--project notification-4194f` when using the UI.
 
 After reviewing the dedicated project selection:

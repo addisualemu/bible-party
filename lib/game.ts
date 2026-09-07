@@ -11,6 +11,7 @@ import {
 } from 'firebase/database';
 import { identity, services } from './firebase';
 import { scoreRound, selectDeck } from './scoring';
+import { readServerTimeOffset } from './server-time';
 import type {
   Answer,
   GameState,
@@ -42,9 +43,7 @@ export async function createRoom(settings: Settings) {
       100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000),
     );
     if ((await get(roomRef(code, 'meta'))).exists()) continue;
-    const now =
-      Date.now() +
-      ((await get(ref(services().db, '.info/serverTimeOffset'))).val() ?? 0);
+    const now = Date.now() + (await readServerTimeOffset(services().db));
     try {
       await set(roomRef(code, 'meta'), {
         hostUid: uid,
