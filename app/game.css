@@ -672,6 +672,16 @@
   margin-left: auto;
   color: #7af2cc !important;
 }
+.question-tags .open-round {
+  margin-left: auto;
+  color: #ffdd94;
+  border-color: #d5a75066;
+}
+.question-stage.untimed h1,
+.question-stage.untimed .question-tags,
+.phone-round .question-stage.untimed .question-tags {
+  padding-right: 0;
+}
 .question-stage h1 {
   font-size: clamp(30px, 3.2vw, 48px);
   line-height: 1.22;
@@ -1105,7 +1115,8 @@
   font-size: 11px;
   padding: 4px 6px;
 }
-.phone-round .question-tags .reveal-label {
+.phone-round .question-tags .reveal-label,
+.phone-round .question-tags .open-round {
   margin-left: 0;
 }
 .phone-round .timer {

@@ -78,14 +78,19 @@ import {
 
 function managerError(error: unknown) {
   const code = (error as { code?: string })?.code ?? '';
-  if (code.includes('popup-closed') || code.includes('cancelled-popup'))
-    return 'Sign-in was closed. Try again when you’re ready.';
-  if (code.includes('popup-blocked'))
-    return 'Your browser blocked the sign-in window. Allow pop-ups for this site and try again.';
-  if (code.includes('unauthorized-domain'))
-    return 'This address is not enabled for manager sign-in yet. Use the published Bible Party address.';
+  if (error instanceof Error && error.message === 'That password is not correct.')
+    return error.message;
+  if (code.includes('operation-not-allowed'))
+    return 'Password sign-in is not enabled for this project yet.';
+  if (
+    code.includes('invalid-credential') ||
+    code.includes('wrong-password') ||
+    code.includes('user-not-found') ||
+    code.includes('invalid-login')
+  )
+    return 'Could not open the manager account. Try the password again.';
   if (/permission/i.test(String(error)))
-    return 'This account does not have permission to manage the shared question bank. Switch to the approved Google account.';
+    return 'This sign-in cannot edit the shared question bank.';
   if (code.includes('network'))
     return 'Couldn’t connect. Your work is still here. Check your connection and try again.';
   return error instanceof Error
@@ -173,6 +178,7 @@ export default function QuestionManager() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [password, setPassword] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('all');
@@ -200,6 +206,15 @@ export default function QuestionManager() {
     let generation = 0;
     const stop = onAuthStateChanged(auth, (current) => {
       const token = ++generation;
+      if (
+        current &&
+        !current.providerData.some(
+          (provider) => provider.providerId === 'password',
+        )
+      ) {
+        void signOutManager();
+        return;
+      }
       if (previousUser.current && previousUser.current !== current?.uid) {
         setEditor(null);
         setImportOpen(false);
@@ -285,11 +300,12 @@ export default function QuestionManager() {
   const visible = filtered.slice((currentPage - 1) * 20, currentPage * 20);
   const activeCount = questions.filter((q) => q.enabled).length;
   const disabled = busy || !connected || !catalog;
-  async function login() {
+  async function login(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     setBusy(true);
     setError('');
     try {
-      await signInManager();
+      await signInManager(password);
     } catch (e) {
       setError(managerError(e));
     } finally {
@@ -433,12 +449,9 @@ export default function QuestionManager() {
               <button
                 className="primary-button full"
                 disabled={busy}
-                onClick={async () => {
-                  await signOutManager();
-                  await login();
-                }}
+                onClick={() => void signOutManager()}
               >
-                Use another Google account <ArrowRight size={18} />
+                Sign out <ArrowRight size={18} />
               </button>
               <button
                 className="manager-text-button"
@@ -448,20 +461,32 @@ export default function QuestionManager() {
               </button>
             </>
           ) : (
-            <button
-              className="primary-button full"
-              disabled={busy}
-              onClick={login}
-            >
-              {busy ? (
-                <LoaderCircle className="spin" size={18} />
-              ) : (
-                <ShieldCheck size={19} />
-              )}{' '}
-              Sign in with Google
-            </button>
+            <form onSubmit={login}>
+              <label htmlFor="manager-password">Manager password</label>
+              <input
+                id="manager-password"
+                className="manager-password"
+                type="password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                autoComplete="current-password"
+                autoFocus
+              />
+              <button
+                className="primary-button full"
+                type="submit"
+                disabled={busy || password.length === 0}
+              >
+                {busy ? (
+                  <LoaderCircle className="spin" size={18} />
+                ) : (
+                  <ShieldCheck size={19} />
+                )}{' '}
+                Unlock question manager
+              </button>
+            </form>
           )}
-          <small>Editing is limited to the approved manager account.</small>
+          <small>Editing is limited to the manager password.</small>
         </main>
       ) : (
         <main className="manager-main">

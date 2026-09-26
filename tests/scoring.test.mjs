@@ -27,15 +27,23 @@ const players = {
   c: { name: 'Chris', avatar: 2, joinedAt: 3 },
 };
 test('question bank is complete, unique, balanced, and has four distinct choices', () => {
-  assert.equal(QUESTIONS.length, 36);
-  assert.equal(new Set(QUESTIONS.map((q) => q.id)).size, 36);
+  assert.equal(QUESTIONS.length, 112);
+  assert.equal(new Set(QUESTIONS.map((q) => q.id)).size, 112);
   for (const q of QUESTIONS) {
     assert.equal(new Set(q.options).size, 4);
     assert.ok(q.correctIndex >= 0 && q.correctIndex <= 3);
     assert.ok(q.reference && q.explanation);
   }
-  for (const category of ['Old Testament', 'New Testament', 'Life of Jesus'])
-    for (const difficulty of ['easy', 'medium', 'hard'])
+  for (const category of [
+    'Old Testament',
+    'New Testament',
+    'Life of Jesus',
+    'Miracles',
+    'Parables',
+    'Prophets',
+    'Women of the Bible',
+  ])
+    for (const difficulty of ['easy', 'medium', 'hard', 'expert'])
       assert.equal(
         QUESTIONS.filter(
           (q) => q.category === category && q.difficulty === difficulty,
@@ -95,6 +103,25 @@ test('speed bonus uses authoritative time; early, late, wrong and absent answers
     ).points.a.points,
     0,
   );
+});
+test('untimed rounds keep late correct answers and skip the speed bonus', () => {
+  const q = QUESTIONS[0];
+  const start = 100000;
+  const result = scoreRound(
+    q,
+    players,
+    {
+      a: { choice: q.correctIndex, submittedAt: start + 120000 },
+      b: { choice: q.correctIndex, submittedAt: start - 1 },
+    },
+    start,
+    0,
+  );
+  assert.equal(result.points.a.correct, true);
+  assert.equal(result.points.a.speedBonus, 0);
+  assert.equal(result.points.a.points, 500);
+  assert.equal(result.points.b.points, 0);
+  assert.equal(result.points.c.points, 0);
 });
 test('streak bonuses cap at 500 and misses reset the streak', () => {
   const q = QUESTIONS[0];

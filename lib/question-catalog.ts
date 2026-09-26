@@ -4,8 +4,12 @@ export const CATEGORIES = [
   'Old Testament',
   'New Testament',
   'Life of Jesus',
+  'Miracles',
+  'Parables',
+  'Prophets',
+  'Women of the Bible',
 ] as const;
-export const DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
+export const DIFFICULTIES = ['easy', 'medium', 'hard', 'expert'] as const;
 export const MAX_QUESTIONS = 1000;
 export const MAX_IMPORT = 500;
 export const MAX_JSON_BYTES = 2 * 1024 * 1024;
@@ -76,10 +80,12 @@ export function validateQuestion(value: unknown): {
     errors.push('Choose a different id; this id is reserved.');
   if (!(CATEGORIES as readonly unknown[]).includes(value.category))
     errors.push(
-      'category must be Old Testament, New Testament, or Life of Jesus.',
+      `category must be ${CATEGORIES.slice(0, -1).join(', ')}, or ${CATEGORIES[CATEGORIES.length - 1]}.`,
     );
   if (!(DIFFICULTIES as readonly unknown[]).includes(value.difficulty))
-    errors.push('difficulty must be easy, medium, or hard.');
+    errors.push(
+      `difficulty must be ${DIFFICULTIES.slice(0, -1).join(', ')}, or ${DIFFICULTIES[DIFFICULTIES.length - 1]}.`,
+    );
   if (!Array.isArray(value.options) || value.options.length !== 4)
     errors.push('options must contain exactly four answers.');
   else {

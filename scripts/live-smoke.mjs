@@ -11,19 +11,23 @@ import {
   onValue,
   serverTimestamp,
 } from 'firebase/database';
-import { readFile } from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
 import { readServerTimeOffset } from '../lib/server-time.ts';
-const source = await readFile(
-  new URL('../lib/firebase.ts', import.meta.url),
-  'utf8',
-);
-const field = (name) => source.match(new RegExp(`${name}: '([^']+)'`))[1];
-const config = Object.fromEntries(
-  ['apiKey', 'authDomain', 'databaseURL', 'projectId', 'appId'].map((key) => [
-    key,
-    field(key),
-  ]),
-);
+for (const name of ['.env.local', '.env']) {
+  const file = new URL(`../${name}`, import.meta.url);
+  if (!existsSync(file)) continue;
+  const parsed = parseEnv(readFileSync(file, 'utf8'));
+  for (const [key, value] of Object.entries(parsed)) {
+    process.env[key] ??= value;
+  }
+}
+const config = JSON.parse(process.env.NEXT_PUBLIC_FIREBASE_CONFIG ?? '');
+if (!config?.apiKey || !config.databaseURL || !config.projectId) {
+  throw new Error(
+    'Missing NEXT_PUBLIC_FIREBASE_CONFIG. Copy .env.example to .env.',
+  );
+}
 const clients = [];
 let code;
 async function client(name) {

@@ -21,16 +21,16 @@
             "settings": {
               ".validate": "newData.hasChildren(['category','difficulty','rounds','seconds'])",
               "category": {
-                ".validate": "newData.val() === 'All Scripture' || newData.val() === 'Old Testament' || newData.val() === 'New Testament' || newData.val() === 'Life of Jesus'"
+                ".validate": "newData.val() === 'All Scripture' || newData.val() === 'Old Testament' || newData.val() === 'New Testament' || newData.val() === 'Life of Jesus' || newData.val() === 'Miracles' || newData.val() === 'Parables' || newData.val() === 'Prophets' || newData.val() === 'Women of the Bible'"
               },
               "difficulty": {
-                ".validate": "newData.val() === 'mixed' || newData.val() === 'easy' || newData.val() === 'medium' || newData.val() === 'hard'"
+                ".validate": "newData.val() === 'mixed' || newData.val() === 'easy' || newData.val() === 'medium' || newData.val() === 'hard' || newData.val() === 'expert'"
               },
               "rounds": {
                 ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 36 && newData.val() % 1 === 0"
               },
               "seconds": {
-                ".validate": "newData.val() === 10 || newData.val() === 20 || newData.val() === 30"
+                ".validate": "newData.val() === 0 || newData.val() === 10 || newData.val() === 20 || newData.val() === 30"
               },
               "$other": {
                 ".validate": false
@@ -137,7 +137,7 @@
                   ".validate": "newData.isString() && newData.val().length <= 40"
                 },
                 "difficulty": {
-                  ".validate": "newData.val() === 'easy' || newData.val() === 'medium' || newData.val() === 'hard'"
+                  ".validate": "newData.val() === 'easy' || newData.val() === 'medium' || newData.val() === 'hard' || newData.val() === 'expert'"
                 },
                 "question": {
                   ".validate": "newData.isString() && newData.val().length <= 300"
@@ -171,7 +171,7 @@
             "$round": {
               "$uid": {
                 ".read": "auth != null && auth.uid === $uid && root.child('bibleParty/rooms').child($code).child('meta/expiresAt').val() > now",
-                ".write": "auth != null && auth.uid === $uid && root.child('bibleParty/rooms').child($code).child('players').child($uid).exists() && root.child('bibleParty/rooms').child($code).child('meta/expiresAt').val() > now && !data.exists() && newData.exists() && root.child('bibleParty/rooms').child($code).child('state/phase').val() === 'question' && $round === 'q' + root.child('bibleParty/rooms').child($code).child('state/index').val() && now >= root.child('bibleParty/rooms').child($code).child('state/startedAt').val() && now < root.child('bibleParty/rooms').child($code).child('state/startedAt').val() + root.child('bibleParty/rooms').child($code).child('state/durationMs').val()",
+                ".write": "auth != null && auth.uid === $uid && root.child('bibleParty/rooms').child($code).child('players').child($uid).exists() && root.child('bibleParty/rooms').child($code).child('meta/expiresAt').val() > now && !data.exists() && newData.exists() && root.child('bibleParty/rooms').child($code).child('state/phase').val() === 'question' && $round === 'q' + root.child('bibleParty/rooms').child($code).child('state/index').val() && now >= root.child('bibleParty/rooms').child($code).child('state/startedAt').val() && (root.child('bibleParty/rooms').child($code).child('state/durationMs').val() === 0 || now < root.child('bibleParty/rooms').child($code).child('state/startedAt').val() + root.child('bibleParty/rooms').child($code).child('state/durationMs').val())",
                 ".validate": "newData.hasChildren(['choice','submittedAt'])",
                 "choice": {
                   ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3 && newData.val() % 1 === 0"
@@ -233,12 +233,12 @@
         }
       },
       "managerAccess": {
-        ".read": "auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && root.child('bibleParty/managerAccess/ownerEmail').val() === auth.token.email",
+        ".read": "auth != null && auth.token.firebase.sign_in_provider === 'password' && auth.token.email === 'manager@example.com'",
         ".write": false
       },
       "questionBank": {
         ".read": "auth != null",
-        ".write": "auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && root.child('bibleParty/managerAccess/ownerEmail').val() === auth.token.email && data.exists() && newData.exists()",
+        ".write": "auth != null && auth.token.firebase.sign_in_provider === 'password' && auth.token.email === 'manager@example.com' && data.exists() && newData.exists()",
         ".validate": "newData.hasChildren(['revision','updatedAt','updatedBy']) && newData.child('revision').isNumber() && newData.child('revision').val() === data.child('revision').val() + 1 && newData.child('updatedAt').val() === now && newData.child('updatedBy').val() === auth.uid",
         "revision": {
           ".validate": "newData.isNumber() && newData.val() === data.val() + 1"
@@ -266,10 +266,10 @@
               ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 600"
             },
             "category": {
-              ".validate": "newData.val() === 'Old Testament' || newData.val() === 'New Testament' || newData.val() === 'Life of Jesus'"
+              ".validate": "newData.val() === 'Old Testament' || newData.val() === 'New Testament' || newData.val() === 'Life of Jesus' || newData.val() === 'Miracles' || newData.val() === 'Parables' || newData.val() === 'Prophets' || newData.val() === 'Women of the Bible'"
             },
             "difficulty": {
-              ".validate": "newData.val() === 'easy' || newData.val() === 'medium' || newData.val() === 'hard'"
+              ".validate": "newData.val() === 'easy' || newData.val() === 'medium' || newData.val() === 'hard' || newData.val() === 'expert'"
             },
             "enabled": {
               ".validate": "newData.isBoolean()"

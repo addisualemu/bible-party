@@ -6,6 +6,7 @@ import { EffectsToggle, useShowEffects } from '@/components/show-settings';
 import { StudioStage } from '@/components/studio-stage';
 import { playShowCue } from '@/lib/show-audio';
 import { FinaleBurst } from '@/components/finale-burst';
+import { CATEGORIES, DIFFICULTIES } from '@/lib/question-catalog';
 import { loadQuestionBank } from '@/lib/question-bank';
 import type { Question } from '@/lib/types';
 import {
@@ -185,12 +186,7 @@ function HostSetup() {
           <Picker
             label="Question collection"
             value={settings.category}
-            options={[
-              'All Scripture',
-              'Old Testament',
-              'New Testament',
-              'Life of Jesus',
-            ].map((value) => ({
+            options={['All Scripture', ...CATEGORIES].map((value) => ({
               value,
               label:
                 value === 'All Scripture' ? 'A little of everything' : value,
@@ -204,9 +200,15 @@ function HostSetup() {
             value={settings.difficulty}
             options={[
               { value: 'mixed', label: 'A little of each' },
-              { value: 'easy', label: 'Easy · everyone’s welcome' },
-              { value: 'medium', label: 'Medium · dig a little deeper' },
-              { value: 'hard', label: 'Hard · Bible buffs' },
+              ...DIFFICULTIES.map((value) => ({
+                value,
+                label: {
+                  easy: 'Easy · everyone’s welcome',
+                  medium: 'Medium · dig a little deeper',
+                  hard: 'Hard · Bible buffs',
+                  expert: 'Expert · know the details',
+                }[value],
+              })),
             ]}
             onChange={(difficulty) =>
               setSettings((s) => ({
@@ -229,10 +231,13 @@ function HostSetup() {
           <Picker
             label="Time to answer"
             value={String(settings.seconds)}
-            options={[10, 20, 30].map((n) => ({
-              value: String(n),
-              label: `${n} seconds${n === 20 ? ' · classic' : ''}`,
-            }))}
+            options={[
+              { value: '0', label: 'No timer' },
+              ...[10, 20, 30].map((n) => ({
+                value: String(n),
+                label: `${n} seconds${n === 20 ? ' · classic' : ''}`,
+              })),
+            ]}
             onChange={(seconds) =>
               setSettings((s) => ({ ...s, seconds: Number(seconds) }))
             }
@@ -244,7 +249,10 @@ function HostSetup() {
             {bank === null
               ? 'Loading the question bank…'
               : `${Math.min(available, settings.rounds)} unique questions`}{' '}
-            · shuffled answers · speed & streak bonuses
+            · shuffled answers ·{' '}
+            {settings.seconds === 0
+              ? 'streak bonuses · no time limit'
+              : 'speed & streak bonuses'}
             {bank !== null && available < settings.rounds && (
               <small>
                 This collection has {available} questions, so we’ll play them
@@ -596,10 +604,15 @@ function Lobby({
         <div className="tip-card">
           <Zap size={22} />
           <div>
-            <strong>Quick thinking pays off.</strong>
+            <strong>
+              {room.meta?.settings.seconds === 0
+                ? 'Take your time.'
+                : 'Quick thinking pays off.'}
+            </strong>
             <p>
-              Correct answers earn 500 points, plus up to 500 for speed. Keep a
-              streak going for more!
+              {room.meta?.settings.seconds === 0
+                ? 'Correct answers earn 500 points. There’s no clock on this round. Keep a streak going for more!'
+                : 'Correct answers earn 500 points, plus up to 500 for speed. Keep a streak going for more!'}
             </p>
           </div>
         </div>
@@ -696,7 +709,9 @@ function Lobby({
         <div>
           <strong>
             {room.meta?.settings.rounds} questions <span>·</span>{' '}
-            {room.meta?.settings.seconds}s each
+            {room.meta?.settings.seconds
+              ? `${room.meta.settings.seconds}s each`
+              : 'no time limit'}
           </strong>
           <p>
             {room.meta?.settings.category} ·{' '}
@@ -797,7 +812,9 @@ function ActiveRoom({ code, host }: { code: string; host: boolean }) {
     useLiveRoom(code, host);
   const now = useClock(
     offset,
-    room.state?.phase === 'question' || room.state?.phase === 'closing',
+    !!room.state &&
+      room.state.durationMs > 0 &&
+      (room.state.phase === 'question' || room.state.phase === 'closing'),
   );
   const [busy, setBusy] = useState(false);
   const [endOpen, setEndOpen] = useState(false);
@@ -823,18 +840,26 @@ function ActiveRoom({ code, host }: { code: string; host: boolean }) {
     [room.players, room.results],
   );
   const me = ranked.find((p) => p.uid === uid);
-  const remaining = state
-    ? Math.max(0, Math.ceil((state.startedAt + state.durationMs - now) / 1000))
-    : 0;
-  const progress = state
-    ? Math.max(
-        0,
-        Math.min(
-          100,
-          ((state.startedAt + state.durationMs - now) / state.durationMs) * 100,
-        ),
-      )
-    : 0;
+  const untimed = !!state && state.durationMs <= 0;
+  const remaining = !state
+    ? 0
+    : untimed
+      ? Number.POSITIVE_INFINITY
+      : Math.max(
+          0,
+          Math.ceil((state.startedAt + state.durationMs - now) / 1000),
+        );
+  const progress =
+    !state || untimed
+      ? 0
+      : Math.max(
+          0,
+          Math.min(
+            100,
+            ((state.startedAt + state.durationMs - now) / state.durationMs) *
+              100,
+          ),
+        );
   const playTone = useCallback(
     (win = true) => {
       if (!sound) return;
@@ -912,7 +937,8 @@ function ActiveRoom({ code, host }: { code: string; host: boolean }) {
       Object.keys(room.answers).length >= Object.keys(room.players).length;
     const shouldReveal =
       state.phase === 'closing' ||
-      (state.phase === 'question' && (remaining === 0 || allAnswered));
+      (state.phase === 'question' &&
+        ((!untimed && remaining === 0) || allAnswered));
     const key = `${index}-${state.phase}`;
     if (
       shouldReveal &&
@@ -928,6 +954,7 @@ function ActiveRoom({ code, host }: { code: string; host: boolean }) {
     connected,
     state,
     index,
+    untimed,
     remaining,
     now,
     room.answers,
@@ -1151,12 +1178,15 @@ function ActiveRoom({ code, host }: { code: string; host: boolean }) {
             }}
             animate={{ opacity: 1, y: 0, rotateX: 0, scale: 1 }}
             transition={{ type: 'spring', stiffness: 240, damping: 24 }}
-            className={`question-stage ${showingResult ? 'revealed' : ''}`}
+            className={`question-stage ${showingResult ? 'revealed' : ''} ${untimed ? 'untimed' : ''}`}
           >
             <div className="question-tags">
               <span>{question?.category}</span>
               <span>{question?.difficulty}</span>
-              {!showingResult && (
+              {!showingResult && untimed && (
+                <span className="open-round">No time limit</span>
+              )}
+              {!showingResult && !untimed && (
                 <span
                   className={`timer ${remaining <= 5 ? 'urgent' : ''}`}
                   aria-label={`${remaining} seconds remaining`}
@@ -1194,7 +1224,7 @@ function ActiveRoom({ code, host }: { code: string; host: boolean }) {
             <h1 ref={questionHeading} tabIndex={-1}>
               {question?.question}
             </h1>
-            {!showingResult && (
+            {!showingResult && !untimed && (
               <div
                 className="timer-track"
                 role="progressbar"
@@ -1225,7 +1255,9 @@ function ActiveRoom({ code, host }: { code: string; host: boolean }) {
                     ? 'That’s a winning answer!'
                     : own
                       ? 'A little wiser for next time.'
-                      : 'Time got away from you.'}
+                      : untimed
+                        ? 'The round closed before you locked in.'
+                        : 'Time got away from you.'}
                 </h2>
                 <p>
                   {mine?.correct
@@ -1240,8 +1272,9 @@ function ActiveRoom({ code, host }: { code: string; host: boolean }) {
                 </p>
                 {mine?.correct && (
                   <small>
-                    500 correct + {mine.speedBonus} speed + {mine.streakBonus}{' '}
-                    streak
+                    500 correct
+                    {untimed ? '' : ` + ${mine.speedBonus} speed`} +{' '}
+                    {mine.streakBonus} streak
                   </small>
                 )}
               </div>
@@ -1277,7 +1310,10 @@ function ActiveRoom({ code, host }: { code: string; host: boolean }) {
             !pending &&
             remaining > 0 && (
               <p className="controller-hint">
-                <Zap size={16} /> Tap once to lock your answer.
+                <Zap size={16} />{' '}
+                {untimed
+                  ? 'No time limit. Tap once to lock your answer.'
+                  : 'Tap once to lock your answer.'}
               </p>
             )}
           {!host && state.phase === 'closing' && (
@@ -1381,9 +1417,11 @@ function ActiveRoom({ code, host }: { code: string; host: boolean }) {
               <span className="rail-caption">
                 {state.phase === 'closing'
                   ? 'The results are coming in…'
-                  : remaining <= 5
+                  : !untimed && remaining <= 5
                     ? 'Final seconds. Lock it in!'
-                    : 'Watch the screen. Answer on your phone.'}
+                    : untimed
+                      ? 'No time limit. Answer when you’re ready.'
+                      : 'Watch the screen. Answer on your phone.'}
               </span>
             </div>
           )}
@@ -1409,7 +1447,9 @@ function ActiveRoom({ code, host }: { code: string; host: boolean }) {
                   ? 'The scores are in. Ready for the next round?'
                   : state.phase === 'closing'
                     ? 'Answers locked. Checking the scores…'
-                    : 'Look at the big screen. Answer on your phone.'}
+                    : untimed
+                      ? 'No time limit. Reveal the answer when you’re ready.'
+                      : 'Look at the big screen. Answer on your phone.'}
               </span>
               {showingResult ? (
                 <button

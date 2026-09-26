@@ -2,8 +2,12 @@ export type Category =
   | 'All Scripture'
   | 'Old Testament'
   | 'New Testament'
-  | 'Life of Jesus';
-export type Difficulty = 'mixed' | 'easy' | 'medium' | 'hard';
+  | 'Life of Jesus'
+  | 'Miracles'
+  | 'Parables'
+  | 'Prophets'
+  | 'Women of the Bible';
+export type Difficulty = 'mixed' | 'easy' | 'medium' | 'hard' | 'expert';
 export type Question = {
   id: string;
   category: Exclude<Category, 'All Scripture'>;

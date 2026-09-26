@@ -94,7 +94,9 @@ if (email) {
     );
   if (!existingEmail) await put('/bibleParty/managerAccess/ownerEmail', email);
   console.log('Approved manager email configured.');
-} else console.log('Manager access awaits an approved Google email.');
+} else console.log('Manager access awaits an approved email.');
+const managerEmail = 'manager@example.com';
+const managerPassword = 'bibleparty';
 if (!emulator) {
   const authClient = new Client({
     urlPrefix: 'https://identitytoolkit.googleapis.com',
@@ -102,6 +104,18 @@ if (!emulator) {
   });
   const path = `/projects/${project}/config`;
   const result = await authClient.get(path);
+  const emailSignIn = result.body.signIn?.email;
+  if (!emailSignIn?.enabled || !emailSignIn?.passwordRequired) {
+    await authClient.request({
+      method: 'PATCH',
+      path,
+      queryParams: {
+        updateMask: 'signIn.email.enabled,signIn.email.passwordRequired',
+      },
+      body: { signIn: { email: { enabled: true, passwordRequired: true } } },
+    });
+    console.log('Email/password sign-in enabled.');
+  }
   const authorizedDomains = result.body.authorizedDomains ?? [];
   const host = 'bible-party-addis.addi78434.chatgpt.site';
   if (!authorizedDomains.includes(host)) {
@@ -111,6 +125,65 @@ if (!emulator) {
       queryParams: { updateMask: 'authorizedDomains' },
       body: { authorizedDomains: [...authorizedDomains, host] },
     });
-    console.log('Published game address enabled for Google sign-in.');
+    console.log('Published game address enabled for sign-in.');
+  }
+  const admin = new Client({
+    urlPrefix: 'https://identitytoolkit.googleapis.com',
+    apiVersion: 'v1',
+  });
+  const created = await admin
+    .request({
+      method: 'POST',
+      path: `/projects/${project}/accounts`,
+      body: {
+        email: managerEmail,
+        password: managerPassword,
+        emailVerified: true,
+      },
+    })
+    .catch(async (error) => {
+      if (!String(error).includes('EMAIL_EXISTS')) throw error;
+      const lookup = await admin.request({
+        method: 'POST',
+        path: `/projects/${project}/accounts:lookup`,
+        body: { email: [managerEmail] },
+      });
+      await admin.request({
+        method: 'POST',
+        path: `/projects/${project}/accounts:update`,
+        body: {
+          localId: lookup.body.users[0].localId,
+          password: managerPassword,
+          emailVerified: true,
+        },
+      });
+      return null;
+    });
+  console.log(
+    created
+      ? 'Manager password account created.'
+      : 'Manager password account updated.',
+  );
+} else {
+  const response = await fetch(
+    'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake-api-key',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: managerEmail,
+        password: managerPassword,
+        returnSecureToken: true,
+      }),
+    },
+  ).catch(() => null);
+  if (!response)
+    console.log('Auth emulator is not running; password account was not created.');
+  else {
+    const body = await response.json();
+    if (body.error?.message === 'EMAIL_EXISTS')
+      console.log('Manager password account already exists in the emulator.');
+    else if (body.error) throw new Error(body.error.message);
+    else console.log('Manager password account created in the emulator.');
   }
 }

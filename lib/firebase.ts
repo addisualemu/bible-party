@@ -1,4 +1,9 @@
-import { initializeApp, getApp, getApps } from 'firebase/app';
+import {
+  initializeApp,
+  getApp,
+  getApps,
+  type FirebaseOptions,
+} from 'firebase/app';
 import {
   getAuth,
   setPersistence,
@@ -8,16 +13,18 @@ import {
 } from 'firebase/auth';
 import { getDatabase, connectDatabaseEmulator } from 'firebase/database';
 
+function readFirebaseConfig(): FirebaseOptions {
+  const raw = process.env.NEXT_PUBLIC_FIREBASE_CONFIG;
+  if (!raw) {
+    throw new Error(
+      'Missing NEXT_PUBLIC_FIREBASE_CONFIG. Copy .env.example to .env.',
+    );
+  }
+  return JSON.parse(raw) as FirebaseOptions;
+}
+
 // Firebase web configuration identifies the app; security is enforced by Auth and database.rules.json.
-export const firebaseConfig = {
-  apiKey: 'AIzaSyBSeFSniIHxEGwt3ZR6OSEF9fi3KhlFphs',
-  authDomain: 'notification-4194f.firebaseapp.com',
-  databaseURL: 'https://notification-4194f.firebaseio.com',
-  projectId: 'notification-4194f',
-  storageBucket: 'notification-4194f.firebasestorage.app',
-  messagingSenderId: '62021536097',
-  appId: '1:62021536097:web:5fe2ff8c44b2f8c4731d20',
-};
+export const firebaseConfig = readFirebaseConfig();
 let ready: Promise<string> | undefined;
 export function services() {
   const name = 'bible-party';

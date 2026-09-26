@@ -14,14 +14,14 @@ Keep the host page open. Refreshing the same tab resumes its room. Anonymous ide
 
 ## Question manager
 
-Open **Question manager** from the home page or go to `#questions`. Sign in with the approved Google account. Manager authentication is separate from the anonymous identity used for gameplay.
+Open **Question manager** from the home page or go to `#questions`. Enter the manager password (`bibleparty`). Manager sign-in is separate from the anonymous identity used for gameplay.
 
 - Search by question, answer, ID, or passage; filter by collection, difficulty, and active/paused status.
 - Create and edit four-choice questions, select the correct answer, and add a passage and explanation. Pause a question to exclude it from new games, or delete it after confirmation.
 - Import a `.json` file or paste JSON, preview row-level errors and changes, then save the whole batch atomically. Existing IDs are skipped by default; choose **Update questions with matching IDs** to replace them. Questions omitted from a batch are preserved.
 - Export all questions or the filtered list. The importer includes a downloadable example. Accepted shapes are an array or `{ "questions": [...] }`.
 
-Each question has `id`, `category`, `difficulty`, `question`, `options` (four strings), `correctIndex` (0–3), `reference`, `explanation`, and optional `enabled` (defaults to true). Supported categories are `Old Testament`, `New Testament`, and `Life of Jesus`; difficulties are `easy`, `medium`, and `hard`. Batches allow 500 questions / 2 MB; the editor supports a bank of up to 1,000 questions. IDs must be 1–40 letters, digits, underscores, or hyphens. Unknown fields and duplicate question text are rejected.
+Each question has `id`, `category`, `difficulty`, `question`, `options` (four strings), `correctIndex` (0–3), `reference`, `explanation`, and optional `enabled` (defaults to true). Supported categories are `Old Testament`, `New Testament`, `Life of Jesus`, `Miracles`, `Parables`, `Prophets`, and `Women of the Bible`; difficulties are `easy`, `medium`, `hard`, and `expert`. Batches allow 500 questions / 2 MB; the editor supports a bank of up to 1,000 questions. IDs must be 1–40 letters, digits, underscores, or hyphens. Unknown fields and duplicate question text are rejected.
 
 The bank lives at `/bibleParty/questionBank`. New rooms copy the active bank into their private deck, so later edits never change a running game. A missing bank falls back to bundled questions; an intentionally empty bank stays empty.
 
@@ -32,13 +32,15 @@ node scripts/setup-question-manager.mjs --email approved-manager@example.com
 npx firebase deploy --only database --project notification-4194f
 ```
 
-Use the actual approved Google email. The setup script seeds the original 36 questions only if the catalog is absent, enables the public site's domain for Google sign-in, and refuses to replace a different existing owner. Google authentication must be enabled in Firebase Console. Access requires that exact verified email and the Google sign-in provider; browsers cannot change `/bibleParty/managerAccess`. Anonymous hosts can read the shared bank but cannot edit it. Catalog saves use revision checks to prevent silently overwriting simultaneous edits.
+The question manager signs in as `manager@example.com` with the static password `bibleparty`. Email/password authentication must be enabled. Database rules allow only that password account to edit the bank. Anonymous hosts can read the shared bank but cannot edit it. Catalog saves use revision checks to prevent silently overwriting simultaneous edits.
 
-`node scripts/setup-question-manager.mjs --emulator` initializes only the local emulator's `notification-4194f` namespace and approves the dummy address `manager@example.com`. Use `?emulator=1#questions` on localhost with both emulators running. The production build has no test sign-in shortcut.
+`node scripts/setup-question-manager.mjs --emulator` initializes only the local emulator's `notification-4194f` namespace. The question manager itself always uses the live project, including on `?emulator=1`.
 
 ## Develop
 
 ```sh
+nvm install
+nvm use
 npm install
 npm run dev -- --host 0.0.0.0 --port 5180
 npm run typecheck
@@ -46,7 +48,23 @@ npm test
 npm run build
 ```
 
-The app exports static assets to `dist/client`. Hash routes (`#host`, `#host/123456`, `#join/123456`, `#play/123456`) work on static hosting without server rewrites. Use HTTPS for full browser functionality. The Firebase web configuration in `lib/firebase.ts` is public client configuration, not an administrator credential. Anonymous Authentication must be enabled.
+The app exports static assets to `dist/client`. Hash routes (`#host`, `#host/123456`, `#join/123456`, `#play/123456`) work on static hosting without server rewrites. Use HTTPS for full browser functionality. Copy `.env.example` to `.env` and set `NEXT_PUBLIC_FIREBASE_CONFIG`. That value is public client configuration, not an administrator credential. Anonymous Authentication must be enabled.
+
+## Deploy
+
+The dedicated project `notification-4194f` is set in `.firebaserc`. Hosting serves the static client build from `dist/client`.
+
+```sh
+npm run deploy
+```
+
+That builds the app and publishes it to https://notification-4194f.web.app and https://notification-4194f.firebaseapp.com. Database rules are unchanged by that command. To publish rules separately:
+
+```sh
+npm run deploy:rules
+```
+
+Preview the production build locally with `npx firebase emulators:start --only hosting` after `npm run build`.
 
 ## Database and tests
 

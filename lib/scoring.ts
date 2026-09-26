@@ -40,21 +40,23 @@ export function scoreRound(
   const points: RoundResult['points'] = {};
   for (const uid of Object.keys(players)) {
     const answer = answers[uid];
+    const untimed = durationMs <= 0;
     const correct =
       !!answer &&
       answer.choice === question.correctIndex &&
       answer.submittedAt >= startedAt &&
-      answer.submittedAt < startedAt + durationMs;
+      (untimed || answer.submittedAt < startedAt + durationMs);
     const streak = correct ? (previous?.points[uid]?.streak ?? 0) + 1 : 0;
-    const speedBonus = correct
-      ? Math.round(
-          500 *
-            Math.max(
-              0,
-              Math.min(1, 1 - (answer.submittedAt - startedAt) / durationMs),
-            ),
-        )
-      : 0;
+    const speedBonus =
+      correct && !untimed
+        ? Math.round(
+            500 *
+              Math.max(
+                0,
+                Math.min(1, 1 - (answer.submittedAt - startedAt) / durationMs),
+              ),
+          )
+        : 0;
     const streakBonus = correct
       ? Math.min(Math.max(0, streak - 1) * 100, 500)
       : 0;

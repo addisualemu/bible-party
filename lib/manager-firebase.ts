@@ -1,16 +1,13 @@
 import { getApp, getApps, initializeApp } from 'firebase/app';
 import {
   browserLocalPersistence,
-  browserPopupRedirectResolver,
-  connectAuthEmulator,
+  createUserWithEmailAndPassword,
   getAuth,
   initializeAuth,
-  GoogleAuthProvider,
-  signInWithPopup,
+  signInWithEmailAndPassword,
   signOut,
 } from 'firebase/auth';
 import {
-  connectDatabaseEmulator,
   get,
   getDatabase,
   ref,
@@ -26,35 +23,44 @@ import {
 } from './question-catalog';
 
 export const CATALOG_PATH = 'bibleParty/questionBank';
+export const MANAGER_EMAIL = 'manager@example.com';
+export const MANAGER_PASSWORD = 'bibleparty';
 export function managerServices() {
   const name = 'bible-party-manager';
   const exists = getApps().some((app) => app.name === name);
   const app = exists ? getApp(name) : initializeApp(firebaseConfig, name);
   const auth = exists
     ? getAuth(app)
-    : initializeAuth(app, {
-        persistence: browserLocalPersistence,
-        popupRedirectResolver: browserPopupRedirectResolver,
-      });
+    : initializeAuth(app, { persistence: browserLocalPersistence });
   const db = getDatabase(app);
-  if (
-    !exists &&
-    ['localhost', '127.0.0.1'].includes(location.hostname) &&
-    new URLSearchParams(location.search).get('emulator') === '1'
-  ) {
-    connectAuthEmulator(auth, 'http://127.0.0.1:9099', {
-      disableWarnings: true,
-    });
-    connectDatabaseEmulator(db, '127.0.0.1', 9000);
-  }
   return { auth, db };
 }
-export async function signInManager() {
+export async function signInManager(password: string) {
+  if (password !== MANAGER_PASSWORD)
+    throw new Error('That password is not correct.');
   const { auth } = managerServices();
-
-  const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: 'select_account' });
-  await signInWithPopup(auth, provider);
+  try {
+    await signInWithEmailAndPassword(auth, MANAGER_EMAIL, MANAGER_PASSWORD);
+  } catch (error) {
+    const code = (error as { code?: string }).code ?? '';
+    if (
+      code !== 'auth/user-not-found' &&
+      code !== 'auth/invalid-credential' &&
+      code !== 'auth/invalid-login-credentials'
+    )
+      throw error;
+    try {
+      await createUserWithEmailAndPassword(
+        auth,
+        MANAGER_EMAIL,
+        MANAGER_PASSWORD,
+      );
+    } catch (createError) {
+      const createCode = (createError as { code?: string }).code ?? '';
+      if (createCode === 'auth/email-already-in-use') throw error;
+      throw createError;
+    }
+  }
 }
 export const signOutManager = () => signOut(managerServices().auth);
 export async function verifyManager() {

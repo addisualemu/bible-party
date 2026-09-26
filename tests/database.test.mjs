@@ -57,8 +57,7 @@ const manager = (uid = 'editor', overrides = {}) =>
   env
     .authenticatedContext(uid, {
       email: 'manager@example.com',
-      email_verified: true,
-      firebase: { sign_in_provider: 'google.com' },
+      firebase: { sign_in_provider: 'password' },
       ...overrides,
     })
     .database();
@@ -82,7 +81,7 @@ async function seedCatalog() {
     });
   });
 }
-test('catalog access requires an approved, verified Google identity and cannot be self-granted', async () => {
+test('catalog access requires the manager password account and cannot be self-granted', async () => {
   await seedCatalog();
   const valid = catalogUpdate({ 'test-1': catalogQuestion });
   await assertFails(get(ref(db(), catalogPath)));
@@ -91,8 +90,10 @@ test('catalog access requires an approved, verified Google identity and cannot b
   for (const actor of [
     db('player'),
     manager('other', { email: 'other@example.com' }),
-    manager('unverified', { email_verified: false }),
-    manager('password', { firebase: { sign_in_provider: 'password' } }),
+    manager('google', {
+      email_verified: true,
+      firebase: { sign_in_provider: 'google.com' },
+    }),
   ]) {
     await assertFails(get(ref(actor, 'bibleParty/managerAccess')));
     await assertFails(set(ref(actor, catalogPath), valid));
@@ -414,6 +415,76 @@ test('complete two-player game, immutable answers and host-only controls', async
     update(ref(host, `${path}/state`), { phase: 'finished' }),
   );
   await assertSucceeds(update(ref(host, `${path}/state`), { phase: 'closed' }));
+});
+test('untimed rooms accept answers long after the question opened', async () => {
+  const host = db('host'),
+    a = db('anna');
+  const p = 'bibleParty/rooms/111111';
+  await assertFails(
+    set(ref(host, `${p}/meta`), {
+      hostUid: 'host',
+      createdAt: serverTimestamp(),
+      expiresAt: Date.now() + 3600000,
+      settings: {
+        category: 'All Scripture',
+        difficulty: 'mixed',
+        rounds: 1,
+        seconds: 15,
+      },
+    }),
+  );
+  await assertSucceeds(
+    set(ref(host, `${p}/meta`), {
+      hostUid: 'host',
+      createdAt: serverTimestamp(),
+      expiresAt: Date.now() + 3600000,
+      settings: {
+        category: 'All Scripture',
+        difficulty: 'mixed',
+        rounds: 1,
+        seconds: 0,
+      },
+    }),
+  );
+  await assertFails(
+    update(ref(host, p), {
+      private: { deck: [privateQuestion] },
+      state: { phase: 'lobby', index: -1, startedAt: 0, durationMs: 20000 },
+    }),
+  );
+  await assertSucceeds(
+    update(ref(host, p), {
+      private: { deck: [privateQuestion] },
+      state: { phase: 'lobby', index: -1, startedAt: 0, durationMs: 0 },
+    }),
+  );
+  await assertSucceeds(
+    set(ref(a, `${p}/players/anna`), {
+      name: 'Anna',
+      avatar: 0,
+      joinedAt: serverTimestamp(),
+    }),
+  );
+  await assertSucceeds(
+    set(ref(host, `${p}/state`), {
+      phase: 'question',
+      index: 0,
+      startedAt: serverTimestamp(),
+      durationMs: 0,
+      question,
+    }),
+  );
+  await env.withSecurityRulesDisabled(async (context) => {
+    await update(ref(context.database(), `${p}/state`), {
+      startedAt: Date.now() - 120000,
+    });
+  });
+  await assertSucceeds(
+    set(ref(a, `${p}/answers/q0/anna`), {
+      choice: 0,
+      submittedAt: serverTimestamp(),
+    }),
+  );
 });
 test('per-connection presence survives old disconnects and forbids impersonation', async () => {
   const host = db('host'),

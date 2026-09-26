@@ -282,6 +282,10 @@
   background: #4d2c4865;
   color: #ddb0d4;
 }
+.difficulty-expert {
+  background: #4a242865;
+  color: #f0a3ad;
+}
 .question-status {
   display: flex;
   align-items: center;
@@ -434,6 +438,26 @@
   line-height: 1.7;
   font-size: 14px;
   margin-bottom: 28px;
+}
+.manager-login form {
+  display: grid;
+  gap: 12px;
+  text-align: left;
+}
+.manager-login form label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #a8b8d2;
+}
+.manager-password {
+  width: 100%;
+  height: 48px;
+  border: 1px solid #354461;
+  background: #0a1426;
+  border-radius: 7px;
+  color: #e8eef9;
+  padding: 0 14px;
+  font-size: 16px;
 }
 .manager-login small {
   display: block;

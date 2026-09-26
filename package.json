@@ -6,6 +6,7 @@
     "node": ">=22.13.0"
   },
   "scripts": {
+    "prebuild": "node scripts/check-node.mjs",
     "dev": "vinext dev",
     "build": "vinext build",
     "start": "wrangler dev --config dist/server/wrangler.json",
@@ -14,7 +15,9 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/scoring.test.mjs tests/question-catalog.test.mjs",
     "test:rules": "node --test tests/database.test.mjs",
-    "test:live": "node --experimental-strip-types scripts/live-smoke.mjs"
+    "test:live": "node --experimental-strip-types scripts/live-smoke.mjs",
+    "deploy": "npm run build && npx firebase deploy --only hosting",
+    "deploy:rules": "npx firebase deploy --only database"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",
