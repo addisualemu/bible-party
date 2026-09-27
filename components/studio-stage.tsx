@@ -14,14 +14,16 @@ export type StudioMood =
 export const StudioStage = memo(function StudioStage({
   mood = 'lobby',
   urgent = false,
+  celebrate = true,
 }: {
   mood?: StudioMood;
   urgent?: boolean;
+  celebrate?: boolean;
 }) {
   const mount = useRef<HTMLDivElement>(null);
   const { effects } = useShowEffects();
-  const moodRef = useRef({ mood, urgent, motion: effects });
-  moodRef.current = { mood, urgent, motion: effects };
+  const moodRef = useRef({ mood, urgent, motion: effects, celebrate });
+  moodRef.current = { mood, urgent, motion: effects, celebrate };
   useEffect(() => {
     const element = mount.current;
     if (!element) return;

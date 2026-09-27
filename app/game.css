@@ -1398,6 +1398,7 @@
   padding-top: 35px;
 }
 .player-finale .trophy-large {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1411,6 +1412,91 @@
   box-shadow:
     0 6px 0 #211b1d,
     0 0 30px #edb35226;
+}
+.player-finale.finale-champion .trophy-large {
+  flex-direction: column;
+  gap: 0;
+  width: 128px;
+  height: 128px;
+  margin-bottom: 28px;
+  color: #ffe7b0;
+  border-color: #ffd56a;
+  background:
+    radial-gradient(circle at 50% 118%, #ffd56a33, transparent 42%),
+    radial-gradient(at 30% 0, #e2b15a, #4a3114 70%);
+  box-shadow:
+    0 8px 0 #3a2410,
+    0 0 0 6px #ffd56a22,
+    0 0 48px #ffc85a88,
+    0 0 90px #ffd17d44;
+  animation: float 3.4s ease-in-out infinite;
+}
+.player-finale.finale-champion .award-crown {
+  margin-bottom: -8px;
+  filter: drop-shadow(0 2px 0 #5a3a12);
+}
+.player-finale.finale-champion .trophy-large::before,
+.player-finale.finale-champion .trophy-large::after {
+  content: '✦';
+  position: absolute;
+  color: #ffe7a8;
+  font-size: 18px;
+  line-height: 1;
+  text-shadow: 0 0 12px #ffd17d;
+}
+.player-finale.finale-champion .trophy-large::before {
+  top: 18px;
+  left: -22px;
+}
+.player-finale.finale-champion .trophy-large::after {
+  right: -20px;
+  bottom: 22px;
+}
+.player-finale.finale-champion .finale-heading h1 {
+  font-size: clamp(40px, 6vw, 64px);
+  color: #ffe9b8;
+}
+.player-finale.finale-champion .eyebrow {
+  color: #ffe08a;
+}
+.player-finale .award-silver {
+  color: #f4f7fb;
+  border-color: #c5d0de;
+  background: radial-gradient(at 30% 0, #b7c4d4, #2c3442 72%);
+  box-shadow:
+    0 6px 0 #1b2230,
+    0 0 28px #d5e1f044;
+}
+.player-finale .award-bronze {
+  color: #f3c7a0;
+  border-color: #c48955;
+  background: radial-gradient(at 30% 0, #c17a45, #3d2618 72%);
+  box-shadow:
+    0 6px 0 #2a160e,
+    0 0 28px #e09a5a44;
+}
+.player-finale.finale-quiet .finale-heading h1 {
+  color: #d5e0ef;
+  text-shadow:
+    0 3px 0 #24344c,
+    0 6px 18px #0006;
+}
+.player-finale.finale-quiet .eyebrow {
+  color: #9aadc4;
+}
+.podium-place > div .podium-medal-silver,
+.podium-place > div .podium-medal-bronze {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+.podium-place > div .podium-medal-silver {
+  color: #f4f8ff;
+  filter: drop-shadow(0 1px 0 #0c1830);
+}
+.podium-place > div .podium-medal-bronze {
+  color: #f0b27a;
+  filter: drop-shadow(0 1px 0 #0c1830);
 }
 .game-dialog {
   background: linear-gradient(145deg, #1b2e4d, #0c1730) !important;
@@ -1462,11 +1548,20 @@
 @media (min-width: 1100px) {
   .tv-round.round-revealed {
     display: grid;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
     column-gap: 24px;
+    align-items: start;
+  }
+  .tv-round.round-revealed .round-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 24px;
+    align-content: start;
+    min-width: 0;
   }
   .tv-round.round-revealed
-    > :is(.round-status, .question-stage, .answers-grid, .scoreboard) {
+    .round-stage
+    > :is(.round-status, .question-stage, .answers-grid) {
     grid-column: 1 / -1;
   }
   .tv-round.round-revealed .verse-reveal {
@@ -1509,7 +1604,17 @@
     padding-bottom: 27px;
   }
   .tv-round.round-revealed .scoreboard {
-    margin-top: 18px;
+    margin-top: 0;
+    align-self: start;
+  }
+  .tv-round.round-revealed .broadcast-scores ol {
+    flex-direction: column;
+  }
+  .tv-round.round-revealed .broadcast-scores li {
+    flex: none;
+  }
+  .tv-round.round-revealed .broadcast-scores li strong small {
+    display: inline;
   }
 }
 @media (min-width: 1700px) {

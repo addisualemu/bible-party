@@ -7,7 +7,12 @@ import type { StudioMood } from '@/components/studio-stage';
 
 export function createStudio(
   element: HTMLElement,
-  mood: () => { mood: StudioMood; urgent: boolean; motion: boolean },
+  mood: () => {
+    mood: StudioMood;
+    urgent: boolean;
+    motion: boolean;
+    celebrate?: boolean;
+  },
 ) {
   const renderer = new THREE.WebGLRenderer({
     alpha: true,
@@ -247,7 +252,7 @@ export function createStudio(
   const draw = (time: number) => {
     if (document.hidden || lost || time - lastFrame < 32) return;
     const current = mood();
-    const stamp = `${current.mood}-${current.urgent}-${current.motion}`;
+    const stamp = `${current.mood}-${current.urgent}-${current.motion}-${current.celebrate !== false}`;
     const reduced = !current.motion;
     if (reduced && stamp === lastMood) return;
     lastFrame = time;
@@ -279,7 +284,10 @@ export function createStudio(
     );
     const finaleTime = (time - finaleStart) / 1000;
     confetti.visible =
-      current.mood === 'finished' && !reduced && finaleTime < 16;
+      current.mood === 'finished' &&
+      current.celebrate !== false &&
+      !reduced &&
+      finaleTime < 16;
     jets.forEach((jet, i) => {
       (jet.material as THREE.MeshBasicMaterial).opacity =
         current.mood === 'finished' && !reduced && finaleTime < 4

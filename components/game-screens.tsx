@@ -22,6 +22,7 @@ import {
   Home,
   LoaderCircle,
   Maximize2,
+  Medal,
   Monitor,
   Play,
   Radio,
@@ -513,16 +514,22 @@ const Scoreboard = memo(function Scoreboard({
     [room.players, room.results],
   );
   const visible = broadcast ? ranked.slice(0, 5) : ranked;
+  const mine = ranked.find((row) => row.uid === uid);
+  const finished = room.state?.phase === 'finished';
+  const headingIcon =
+    !finished || broadcast || mine?.rank === 1 ? (
+      <Trophy size={21} />
+    ) : mine?.rank === 2 || mine?.rank === 3 ? (
+      <Medal size={21} />
+    ) : null;
   return (
     <div
       className={`scoreboard ${compact ? 'compact' : ''} ${broadcast ? 'broadcast-scores' : ''}`}
     >
       <div className="section-heading">
         <h2>
-          <Trophy size={21} />{' '}
-          {room.state?.phase === 'finished'
-            ? 'The final standings'
-            : 'The leaderboard'}
+          {headingIcon}{' '}
+          {finished ? 'The final standings' : 'The leaderboard'}
         </h2>
         <span>
           {broadcast && ranked.length > 5
@@ -745,6 +752,50 @@ function Lobby({
   );
 }
 
+type PlayerFinaleTone = 'champion' | 'silver' | 'bronze' | 'finish' | 'quiet';
+
+function playerFinaleTone(rank: number | undefined): PlayerFinaleTone {
+  if (rank === 1) return 'champion';
+  if (rank === 2) return 'silver';
+  if (rank === 3) return 'bronze';
+  if (rank === 4) return 'finish';
+  return 'quiet';
+}
+
+const PLAYER_FINALE_COPY: Record<
+  PlayerFinaleTone,
+  { eyebrow: string; title: string }
+> = {
+  champion: { eyebrow: 'CHAMPION', title: 'You take the crown!' },
+  silver: { eyebrow: 'SECOND PLACE', title: 'Silver is yours.' },
+  bronze: { eyebrow: 'THIRD PLACE', title: 'Bronze is yours.' },
+  finish: { eyebrow: 'THE GRAND FINALE', title: 'What a good round.' },
+  quiet: { eyebrow: 'THE GRAND FINALE', title: 'Thanks for playing.' },
+};
+
+function FinaleAward({ tone }: { tone: PlayerFinaleTone }) {
+  if (tone === 'champion') {
+    return (
+      <span className="trophy-large award-champion">
+        <Crown className="award-crown" size={28} aria-hidden="true" />
+        <Trophy size={48} aria-hidden="true" />
+        <span className="sr-only">Champion cup</span>
+      </span>
+    );
+  }
+  if (tone === 'silver' || tone === 'bronze') {
+    return (
+      <span className={`trophy-large award-${tone}`}>
+        <Medal size={44} aria-hidden="true" />
+        <span className="sr-only">
+          {tone === 'silver' ? 'Silver medal' : 'Bronze medal'}
+        </span>
+      </span>
+    );
+  }
+  return null;
+}
+
 function Finale({
   room,
   uid,
@@ -758,27 +809,40 @@ function Finale({
   const winner = ranked[0];
   const tied = ranked.filter((p) => p.rank === 1);
   const me = ranked.find((p) => p.uid === uid);
+  const tone = playerFinaleTone(me?.rank);
+  const copy = PLAYER_FINALE_COPY[tone];
+  const burst = host
+    ? 'champion'
+    : tone === 'champion'
+      ? 'champion'
+      : tone === 'silver' || tone === 'bronze'
+        ? 'medal'
+        : tone === 'finish'
+          ? 'light'
+          : 'none';
   return (
-    <main className={`finale-main ${host ? '' : 'player-finale'}`}>
-      <FinaleBurst />
+    <main
+      className={`finale-main ${host ? '' : `player-finale finale-${tone}`}`}
+    >
+      <FinaleBurst level={burst} />
       <div className="finale-heading">
-        <span className="trophy-large">
-          <Trophy size={42} />
+        {!host && <FinaleAward tone={tone} />}
+        <span className="eyebrow">
+          {host ? 'THE GRAND FINALE' : copy.eyebrow}
         </span>
-        <span className="eyebrow">THE GRAND FINALE</span>
         <h1>
           {host
             ? tied.length > 1
               ? 'Shared glory!'
               : `${winner?.name ?? 'Everyone'} takes the crown!`
-            : me?.rank === 1
-              ? 'You take the crown!'
-              : 'What a good round.'}
+            : copy.title}
         </h1>
         <p>
           {host
             ? 'Give it up for your Bible Party champions.'
-            : `You finished #${me?.rank ?? '—'} with ${me?.score.toLocaleString() ?? 0} points.`}
+            : tone === 'champion'
+              ? `The cup is yours. You finished #1 with ${me?.score.toLocaleString() ?? 0} points.`
+              : `You finished #${me?.rank ?? '—'} with ${me?.score.toLocaleString() ?? 0} points.`}
         </p>
       </div>
       {host && winner && (
@@ -800,6 +864,12 @@ function Finale({
               <div>
                 <b>{p.rank}</b>
                 {p.rank === 1 && <Crown size={30} />}
+                {p.rank === 2 && (
+                  <Medal className="podium-medal-silver" size={22} />
+                )}
+                {p.rank === 3 && (
+                  <Medal className="podium-medal-bronze" size={22} />
+                )}
               </div>
             </motion.div>
           ))}
@@ -1018,6 +1088,7 @@ function ActiveRoom({ code, host }: { code: string; host: boolean }) {
           state?.phase === 'closing' ? 'question' : (state?.phase ?? 'lobby')
         }
         urgent={state?.phase === 'question' && remaining <= 5}
+        celebrate={host || (me?.rank ?? 99) <= 4}
       />
       <div
         key={`flair-${index}-${state?.phase}`}
@@ -1159,6 +1230,7 @@ function ActiveRoom({ code, host }: { code: string; host: boolean }) {
         <main
           className={`round-main ${host ? 'tv-round' : 'phone-round'} ${showingResult ? 'round-revealed' : ''}`}
         >
+          <div className="round-stage">
           <div className="round-status">
             <span className="round-number">
               QUESTION <b>{index + 1}</b>
@@ -1494,6 +1566,7 @@ function ActiveRoom({ code, host }: { code: string; host: boolean }) {
               </p>
             )
           )}
+          </div>
           {showingResult && (
             <Scoreboard
               room={room}
