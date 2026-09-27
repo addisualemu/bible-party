@@ -1,6 +1,7 @@
 import type { Question } from './types';
 
-export const CATEGORIES = [
+/** Seeded defaults; the live list lives at bibleParty/categories. */
+export const DEFAULT_CATEGORIES = [
   'Old Testament',
   'New Testament',
   'Life of Jesus',
@@ -9,11 +10,15 @@ export const CATEGORIES = [
   'Prophets',
   'Women of the Bible',
 ] as const;
+/** @deprecated Prefer DEFAULT_CATEGORIES or the live Firebase list. */
+export const CATEGORIES = DEFAULT_CATEGORIES;
 export const DIFFICULTIES = ['easy', 'medium', 'hard', 'expert'] as const;
+export const MAX_CATEGORY_LENGTH = 40;
 export const MAX_QUESTIONS = 1000;
 export const MAX_IMPORT = 500;
 export const MAX_JSON_BYTES = 2 * 1024 * 1024;
 export type CatalogQuestion = Question & { enabled: boolean };
+export type CategoryRecord = { createdAt: number };
 export type QuestionCatalog = {
   revision: number;
   updatedAt: number;
@@ -32,6 +37,7 @@ export type ImportPreview = {
   adds: number;
   updates: number;
   skips: number;
+  newCategories: string[];
 };
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -39,6 +45,35 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 const limits = { id: 40, question: 300, reference: 100, explanation: 600 };
 export const normalizeQuestionText = (text: string) =>
   text.trim().replace(/\s+/g, ' ').toLowerCase();
+export const normalizeCategoryName = (text: string) =>
+  text.trim().replace(/\s+/g, ' ');
+export function categoryNameErrors(value: unknown): string[] {
+  if (typeof value !== 'string' || !normalizeCategoryName(value))
+    return ['category is required.'];
+  const name = normalizeCategoryName(value);
+  if (name.length > MAX_CATEGORY_LENGTH)
+    return [`category must be ${MAX_CATEGORY_LENGTH} characters or fewer.`];
+  if (name === 'All Scripture')
+    return ['All Scripture is a host filter, not a question category.'];
+  if (/[.#$[\]/]/.test(name))
+    return ['category cannot contain . # $ [ ] / characters.'];
+  return [];
+}
+export function listCategories(
+  known: Iterable<string>,
+  questions: Iterable<{ category: string }> = [],
+) {
+  const names = new Set<string>();
+  for (const name of known) {
+    const cleaned = normalizeCategoryName(name);
+    if (cleaned && !categoryNameErrors(cleaned).length) names.add(cleaned);
+  }
+  for (const question of questions) {
+    const cleaned = normalizeCategoryName(question.category);
+    if (cleaned && !categoryNameErrors(cleaned).length) names.add(cleaned);
+  }
+  return [...names].sort((a, b) => a.localeCompare(b));
+}
 
 export function validateQuestion(value: unknown): {
   question?: CatalogQuestion;
@@ -78,10 +113,10 @@ export function validateQuestion(value: unknown): {
     );
   if (['__proto__', 'constructor', 'prototype'].includes(String(cleaned.id)))
     errors.push('Choose a different id; this id is reserved.');
-  if (!(CATEGORIES as readonly unknown[]).includes(value.category))
-    errors.push(
-      `category must be ${CATEGORIES.slice(0, -1).join(', ')}, or ${CATEGORIES[CATEGORIES.length - 1]}.`,
-    );
+  const categoryErrors = categoryNameErrors(value.category);
+  errors.push(...categoryErrors);
+  if (!categoryErrors.length)
+    cleaned.category = normalizeCategoryName(String(value.category));
   if (!(DIFFICULTIES as readonly unknown[]).includes(value.difficulty))
     errors.push(
       `difficulty must be ${DIFFICULTIES.slice(0, -1).join(', ')}, or ${DIFFICULTIES[DIFFICULTIES.length - 1]}.`,
@@ -116,6 +151,7 @@ export function previewImport(
   text: string,
   existing: Record<string, CatalogQuestion>,
   mode: 'skip' | 'update',
+  knownCategories: Iterable<string> = DEFAULT_CATEGORIES,
 ): ImportPreview {
   const result: ImportPreview = {
     rows: [],
@@ -123,6 +159,7 @@ export function previewImport(
     adds: 0,
     updates: 0,
     skips: 0,
+    newCategories: [],
   };
   if (new TextEncoder().encode(text).length > MAX_JSON_BYTES)
     return {
@@ -157,7 +194,11 @@ export function previewImport(
       ...result,
       errors: [`Import between 1 and ${MAX_IMPORT} questions at a time.`],
     };
+  const known = new Set(
+    listCategories(knownCategories, Object.values(existing)),
+  );
   const seen = new Set<string>();
+  const discovered = new Set<string>();
   for (const [index, value] of records.entries()) {
     const { question, errors } = validateQuestion(value);
     if (question && seen.has(question.id))
@@ -171,8 +212,12 @@ export function previewImport(
             ? 'update'
             : 'skip'
           : 'add';
+    if (question && (action === 'add' || action === 'update')) {
+      if (!known.has(question.category)) discovered.add(question.category);
+    }
     result.rows.push({ row: index + 1, question, errors, action });
   }
+  result.newCategories = [...discovered].sort((a, b) => a.localeCompare(b));
   // Check the final catalog so updates can safely resolve existing duplicates.
   const next = { ...existing };
   result.rows.forEach((row) => {

@@ -57,6 +57,16 @@ if (emulator)
     ),
   );
 const catalogPath = '/bibleParty/questionBank';
+const categoriesPath = '/bibleParty/categories';
+const defaultCategories = [
+  'Old Testament',
+  'New Testament',
+  'Life of Jesus',
+  'Miracles',
+  'Parables',
+  'Prophets',
+  'Women of the Bible',
+];
 const existing = await get(catalogPath);
 if (!existing) {
   const source = await readFile(
@@ -86,6 +96,18 @@ if (!existing) {
     `Initialized ${QUESTIONS.length} questions${emulator ? ' in the emulator' : ''}.`,
   );
 } else console.log(`Kept existing catalog, revision ${existing.revision}.`);
+const existingCategories = (await get(categoriesPath)) ?? {};
+const categorySeed = Object.fromEntries(
+  defaultCategories
+    .filter((name) => !existingCategories[name])
+    .map((name) => [name, { createdAt: Date.now() }]),
+);
+if (Object.keys(categorySeed).length) {
+  await put(categoriesPath, { ...existingCategories, ...categorySeed });
+  console.log(
+    `Registered ${Object.keys(categorySeed).length} question collections.`,
+  );
+} else console.log('Question collections already registered.');
 if (email) {
   const existingEmail = await get('/bibleParty/managerAccess/ownerEmail');
   if (existingEmail && existingEmail !== email)

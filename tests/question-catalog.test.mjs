@@ -37,7 +37,9 @@ test('validates every required field, option cardinality, bounds and safe IDs', 
     { id: 'bad/id' },
     { id: '__proto__' },
     { id: 'constructor' },
-    { category: 'Other' },
+    { category: 'All Scripture' },
+    { category: 'x'.repeat(41) },
+    { category: 'Bad/Name' },
     { difficulty: 'legendary' },
     { question: ' ' },
     { question: 'x'.repeat(301) },
@@ -60,6 +62,23 @@ test('validates every required field, option cardinality, bounds and safe IDs', 
   }
   for (const id of ['toString', 'valueOf', 'hasOwnProperty'])
     assert.equal(preview([{ ...q, id }]).adds, 1);
+});
+test('tracks new collections during import preview', () => {
+  const preview = previewImport(
+    JSON.stringify([
+      {
+        ...q,
+        id: 'kings-1',
+        category: 'Kings of Israel',
+        question: 'Who was the first king of Israel?',
+      },
+    ]),
+    {},
+    'skip',
+    ['Old Testament'],
+  );
+  assert.deepEqual(preview.newCategories, ['Kings of Israel']);
+  assert.equal(preview.adds, 1);
 });
 test('handles JSON forms, invalid syntax, empty batches, size and row limits', () => {
   assert.equal(preview({ questions: [q] }).adds, 1);

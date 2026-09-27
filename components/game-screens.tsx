@@ -7,7 +7,7 @@ import { StudioStage } from '@/components/studio-stage';
 import { playShowCue } from '@/lib/show-audio';
 import { FinaleBurst } from '@/components/finale-burst';
 import { CATEGORIES, DIFFICULTIES } from '@/lib/question-catalog';
-import { loadQuestionBank } from '@/lib/question-bank';
+import { loadCategories, loadQuestionBank } from '@/lib/question-bank';
 import type { Question } from '@/lib/types';
 import {
   ArrowLeft,
@@ -135,14 +135,23 @@ function HostSetup() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [bank, setBank] = useState<Question[] | null>(null);
+  const [categories, setCategories] = useState<string[]>([...CATEGORIES]);
   const [bankAttempt, setBankAttempt] = useState(0);
   useEffect(() => {
     let stopped = false;
     setBank(null);
     setError('');
-    void loadQuestionBank()
-      .then((questions) => {
-        if (!stopped) setBank(questions);
+    void Promise.all([loadQuestionBank(), loadCategories()])
+      .then(([questions, liveCategories]) => {
+        if (stopped) return;
+        setBank(questions);
+        setCategories(liveCategories);
+        setSettings((current) =>
+          current.category === 'All Scripture' ||
+          liveCategories.includes(current.category)
+            ? current
+            : { ...current, category: 'All Scripture' },
+        );
       })
       .catch((e) => {
         if (!stopped) setError(friendlyError(e));
@@ -186,7 +195,7 @@ function HostSetup() {
           <Picker
             label="Question collection"
             value={settings.category}
-            options={['All Scripture', ...CATEGORIES].map((value) => ({
+            options={['All Scripture', ...categories].map((value) => ({
               value,
               label:
                 value === 'All Scripture' ? 'A little of everything' : value,

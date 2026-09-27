@@ -57,6 +57,7 @@ import {
 } from '@/components/ui/table';
 import {
   CATALOG_PATH,
+  CATEGORIES_PATH,
   managerServices,
   saveCatalog,
   signInManager,
@@ -67,11 +68,14 @@ import {
   CATEGORIES,
   DIFFICULTIES,
   IMPORT_EXAMPLE,
+  MAX_CATEGORY_LENGTH,
   MAX_JSON_BYTES,
+  listCategories,
   normalizeQuestionText,
   previewImport,
   validateQuestion,
   type CatalogQuestion,
+  type CategoryRecord,
   type ImportPreview,
   type QuestionCatalog,
 } from '@/lib/question-catalog';
@@ -174,6 +178,9 @@ export default function QuestionManager() {
   const [authReady, setAuthReady] = useState(false);
   const [allowed, setAllowed] = useState(false);
   const [catalog, setCatalog] = useState<QuestionCatalog | null>(null);
+  const [knownCategories, setKnownCategories] = useState<string[]>([
+    ...CATEGORIES,
+  ]);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -259,11 +266,22 @@ export default function QuestionManager() {
       },
       (e) => setError(managerError(e)),
     );
+    const stopCategories = onValue(
+      ref(db, CATEGORIES_PATH),
+      (snapshot) => {
+        const records = (snapshot.val() ?? {}) as Record<string, CategoryRecord>;
+        setKnownCategories(
+          listCategories([...CATEGORIES, ...Object.keys(records)]),
+        );
+      },
+      (e) => setError(managerError(e)),
+    );
     const stopConnection = onValue(ref(db, '.info/connected'), (s) =>
       setConnected(s.val() === true),
     );
     return () => {
       stopBank();
+      stopCategories();
       stopConnection();
     };
   }, [allowed]);
@@ -281,6 +299,10 @@ export default function QuestionManager() {
         a.id.localeCompare(b.id),
       ),
     [catalog],
+  );
+  const categories = useMemo(
+    () => listCategories(knownCategories, questions),
+    [knownCategories, questions],
   );
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -584,7 +606,7 @@ export default function QuestionManager() {
                 }}
                 values={[
                   { value: 'all', label: 'All collections' },
-                  ...CATEGORIES.map((value) => ({ value, label: value })),
+                  ...categories.map((value) => ({ value, label: value })),
                 ]}
               />
               <CatalogSelect
@@ -854,26 +876,32 @@ export default function QuestionManager() {
                   />
                 </label>
                 <div className="editor-columns">
-                  <div className="manager-field">
-                    <span>Collection</span>
-                    <CatalogSelect
-                      label="Question collection"
+                  <label className="manager-field">
+                    Collection
+                    <Input
+                      list="manager-category-options"
+                      maxLength={MAX_CATEGORY_LENGTH}
+                      placeholder="Miracles, Prophets, …"
                       value={editor.value.category}
-                      values={CATEGORIES.map((value) => ({
-                        value,
-                        label: value,
-                      }))}
-                      onChange={(value) =>
+                      onChange={(e) =>
                         setEditor({
                           ...editor,
                           value: {
                             ...editor.value,
-                            category: value as CatalogQuestion['category'],
+                            category: e.target.value,
                           },
                         })
                       }
                     />
-                  </div>
+                    <datalist id="manager-category-options">
+                      {categories.map((value) => (
+                        <option key={value} value={value} />
+                      ))}
+                    </datalist>
+                    <small>
+                      New names are added to the shared collection list on save.
+                    </small>
+                  </label>
                   <div className="manager-field">
                     <span>Difficulty</span>
                     <CatalogSelect
@@ -1122,6 +1150,7 @@ export default function QuestionManager() {
           open={importOpen}
           onClose={() => setImportOpen(false)}
           catalog={catalog}
+          categories={categories}
           connected={connected}
           onImported={(message) => {
             setNotice(message);
@@ -1137,12 +1166,14 @@ function JsonImporter({
   open,
   onClose,
   catalog,
+  categories,
   connected,
   onImported,
 }: {
   open: boolean;
   onClose: () => void;
   catalog: QuestionCatalog | null;
+  categories: string[];
   connected: boolean;
   onImported: (message: string) => void;
 }) {
@@ -1186,7 +1217,7 @@ function JsonImporter({
   function inspect() {
     if (!catalog) return;
     setPreview({
-      result: previewImport(text, catalog.questions ?? {}, mode),
+      result: previewImport(text, catalog.questions ?? {}, mode, categories),
       revision: catalog.revision,
     });
     setError('');
@@ -1206,7 +1237,12 @@ function JsonImporter({
       );
       return;
     }
-    const checked = previewImport(text, catalog.questions ?? {}, mode);
+    const checked = previewImport(
+      text,
+      catalog.questions ?? {},
+      mode,
+      categories,
+    );
     if (checked.errors.length) {
       setPreview({ result: checked, revision: catalog.revision });
       return;
@@ -1224,8 +1260,11 @@ function JsonImporter({
     setError('');
     try {
       await saveCatalog(changes, preview.revision);
+      const categoryNote = checked.newCategories.length
+        ? ` New collections: ${checked.newCategories.join(', ')}.`
+        : '';
       onImported(
-        `Import complete: ${checked.adds} added, ${checked.updates} updated, ${checked.skips} skipped.`,
+        `Import complete: ${checked.adds} added, ${checked.updates} updated, ${checked.skips} skipped.${categoryNote}`,
       );
     } catch (e) {
       setError(managerError(e));
@@ -1354,6 +1393,12 @@ function JsonImporter({
                   invalid rows
                 </span>
               </div>
+              {!!result.newCategories.length && !result.errors.length && (
+                <Notice>
+                  New collections will be registered:{' '}
+                  {result.newCategories.join(', ')}.
+                </Notice>
+              )}
               {result.errors.map((message) => (
                 <Notice error key={message}>
                   {message}

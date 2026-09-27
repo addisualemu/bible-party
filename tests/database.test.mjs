@@ -73,6 +73,15 @@ async function seedCatalog() {
     await set(ref(ctx.database(), 'bibleParty/managerAccess'), {
       ownerEmail: 'manager@example.com',
     });
+    await set(ref(ctx.database(), 'bibleParty/categories'), {
+      'Old Testament': { createdAt: 1 },
+      'New Testament': { createdAt: 1 },
+      'Life of Jesus': { createdAt: 1 },
+      Miracles: { createdAt: 1 },
+      Parables: { createdAt: 1 },
+      Prophets: { createdAt: 1 },
+      'Women of the Bible': { createdAt: 1 },
+    });
     await set(ref(ctx.database(), catalogPath), {
       revision: 1,
       updatedAt: 1,
@@ -81,6 +90,57 @@ async function seedCatalog() {
     });
   });
 }
+test('managers can register new collections used by catalog and room settings', async () => {
+  await seedCatalog();
+  await assertFails(
+    set(ref(db('player'), 'bibleParty/categories/Kings'), {
+      createdAt: serverTimestamp(),
+    }),
+  );
+  await assertFails(
+    set(ref(manager(), catalogPath), {
+      ...catalogUpdate({
+        kings: { ...catalogQuestion, id: 'kings', category: 'Kings' },
+      }),
+    }),
+  );
+  await assertSucceeds(
+    set(ref(manager(), 'bibleParty/categories/Kings'), {
+      createdAt: serverTimestamp(),
+    }),
+  );
+  await assertFails(
+    set(ref(manager(), 'bibleParty/categories/Kings'), {
+      createdAt: serverTimestamp(),
+    }),
+  );
+  await assertSucceeds(
+    set(
+      ref(manager(), catalogPath),
+      catalogUpdate({
+        'test-1': catalogQuestion,
+        kings: { ...catalogQuestion, id: 'kings', category: 'Kings' },
+      }),
+    ),
+  );
+  await assertSucceeds(
+    set(ref(db('host'), 'bibleParty/rooms/777777/meta'), {
+      hostUid: 'host',
+      createdAt: serverTimestamp(),
+      expiresAt: Date.now() + 60_000,
+      settings: {
+        category: 'Kings',
+        difficulty: 'mixed',
+        rounds: 1,
+        seconds: 20,
+      },
+    }),
+  );
+  assert.equal(
+    (await get(ref(manager(), 'bibleParty/categories/Kings'))).exists(),
+    true,
+  );
+});
 test('catalog access requires the manager password account and cannot be self-granted', async () => {
   await seedCatalog();
   const valid = catalogUpdate({ 'test-1': catalogQuestion });

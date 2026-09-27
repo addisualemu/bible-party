@@ -1,16 +1,9 @@
-export type Category =
-  | 'All Scripture'
-  | 'Old Testament'
-  | 'New Testament'
-  | 'Life of Jesus'
-  | 'Miracles'
-  | 'Parables'
-  | 'Prophets'
-  | 'Women of the Bible';
+/** Host filter for any collection, or a live question-bank category name. */
+export type Category = 'All Scripture' | (string & {});
 export type Difficulty = 'mixed' | 'easy' | 'medium' | 'hard' | 'expert';
 export type Question = {
   id: string;
-  category: Exclude<Category, 'All Scripture'>;
+  category: string;
   difficulty: Exclude<Difficulty, 'mixed'>;
   question: string;
   options: string[];

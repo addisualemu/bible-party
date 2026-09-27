@@ -21,7 +21,7 @@
             "settings": {
               ".validate": "newData.hasChildren(['category','difficulty','rounds','seconds'])",
               "category": {
-                ".validate": "newData.val() === 'All Scripture' || newData.val() === 'Old Testament' || newData.val() === 'New Testament' || newData.val() === 'Life of Jesus' || newData.val() === 'Miracles' || newData.val() === 'Parables' || newData.val() === 'Prophets' || newData.val() === 'Women of the Bible'"
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40 && (newData.val() === 'All Scripture' || root.child('bibleParty/categories').child(newData.val()).exists())"
               },
               "difficulty": {
                 ".validate": "newData.val() === 'mixed' || newData.val() === 'easy' || newData.val() === 'medium' || newData.val() === 'hard' || newData.val() === 'expert'"
@@ -236,6 +236,19 @@
         ".read": "auth != null && auth.token.firebase.sign_in_provider === 'password' && auth.token.email === 'manager@example.com'",
         ".write": false
       },
+      "categories": {
+        ".read": "auth != null",
+        "$name": {
+          ".write": "auth != null && auth.token.firebase.sign_in_provider === 'password' && auth.token.email === 'manager@example.com' && !data.exists() && newData.exists()",
+          ".validate": "newData.hasChildren(['createdAt']) && $name.matches(/^.{1,40}$/) && $name !== 'All Scripture'",
+          "createdAt": {
+            ".validate": "newData.isNumber()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
       "questionBank": {
         ".read": "auth != null",
         ".write": "auth != null && auth.token.firebase.sign_in_provider === 'password' && auth.token.email === 'manager@example.com' && data.exists() && newData.exists()",
@@ -266,7 +279,7 @@
               ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 600"
             },
             "category": {
-              ".validate": "newData.val() === 'Old Testament' || newData.val() === 'New Testament' || newData.val() === 'Life of Jesus' || newData.val() === 'Miracles' || newData.val() === 'Parables' || newData.val() === 'Prophets' || newData.val() === 'Women of the Bible'"
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40 && newData.val() !== 'All Scripture' && root.child('bibleParty/categories').child(newData.val()).exists()"
             },
             "difficulty": {
               ".validate": "newData.val() === 'easy' || newData.val() === 'medium' || newData.val() === 'hard' || newData.val() === 'expert'"

@@ -13,16 +13,21 @@ import {
   ref,
   runTransaction,
   serverTimestamp,
+  update,
 } from 'firebase/database';
 import { firebaseConfig } from './firebase';
 import {
   MAX_QUESTIONS,
+  categoryNameErrors,
+  normalizeCategoryName,
   validateQuestion,
   type CatalogQuestion,
+  type CategoryRecord,
   type QuestionCatalog,
 } from './question-catalog';
 
 export const CATALOG_PATH = 'bibleParty/questionBank';
+export const CATEGORIES_PATH = 'bibleParty/categories';
 export const MANAGER_EMAIL = 'manager@example.com';
 export const MANAGER_PASSWORD = 'bibleparty';
 export function managerServices() {
@@ -67,6 +72,30 @@ export async function verifyManager() {
   const { db } = managerServices();
   await get(ref(db, 'bibleParty/managerAccess'));
 }
+export async function ensureCategories(names: Iterable<string>) {
+  const { auth, db } = managerServices();
+  if (!auth.currentUser) throw new Error('Sign in before saving questions.');
+  const unique = [
+    ...new Set(
+      [...names]
+        .map(normalizeCategoryName)
+        .filter((name) => name && !categoryNameErrors(name).length),
+    ),
+  ];
+  if (!unique.length) return [];
+  const snapshot = await get(ref(db, CATEGORIES_PATH));
+  const existing = (snapshot.val() ?? {}) as Record<string, CategoryRecord>;
+  const created: string[] = [];
+  const updates: Record<string, { createdAt: ReturnType<typeof serverTimestamp> }> =
+    {};
+  for (const name of unique) {
+    if (existing[name]) continue;
+    updates[name] = { createdAt: serverTimestamp() };
+    created.push(name);
+  }
+  if (created.length) await update(ref(db, CATEGORIES_PATH), updates);
+  return created;
+}
 export async function saveCatalog(
   changes: Record<string, CatalogQuestion | null>,
   expectedRevision: number,
@@ -74,12 +103,15 @@ export async function saveCatalog(
   const { auth, db } = managerServices();
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('Sign in before saving questions.');
+  const categories: string[] = [];
   Object.values(changes).forEach((question) => {
     if (question) {
       const checked = validateQuestion(question);
       if (checked.errors.length) throw new Error(checked.errors.join(' '));
+      if (checked.question) categories.push(checked.question.category);
     }
   });
+  await ensureCategories(categories);
   let conflict = false;
   const result = await runTransaction(
     ref(db, CATALOG_PATH),
