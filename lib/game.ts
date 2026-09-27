@@ -305,3 +305,48 @@ export async function revealRound(code: string) {
 export async function closeRoom(code: string) {
   await update(roomRef(code, 'state'), { phase: 'closed' });
 }
+export async function rematchRoom(code: string, settings: Settings) {
+  requireCode(code);
+  const uid = await identity();
+  const [metaSnap, stateSnap] = await Promise.all([
+    get(roomRef(code, 'meta')),
+    get(roomRef(code, 'state')),
+  ]);
+  const meta = metaSnap.val() as Meta | null;
+  if (!meta)
+    throw new Error(
+      'This room wasn’t found. Return home and check the game code.',
+    );
+  if (meta.hostUid !== uid)
+    throw new Error(
+      'This room belongs to another host. Open it in the browser that created it.',
+    );
+  const state = stateSnap.val() as GameState | null;
+  if (state?.phase !== 'finished')
+    throw new Error(
+      'Finish this game before starting another one in the same room.',
+    );
+  const deck = selectDeck(await loadQuestionBank(), settings);
+  if (!deck.length)
+    throw new Error(
+      'There are no questions in that selection. Choose another topic.',
+    );
+  const now = Date.now() + (await readServerTimeOffset(services().db));
+  await update(roomRef(code), {
+    meta: {
+      hostUid: meta.hostUid,
+      createdAt: meta.createdAt,
+      expiresAt: now + 12 * 60 * 60 * 1000,
+      settings: { ...settings, rounds: deck.length },
+    },
+    private: { deck },
+    state: {
+      phase: 'lobby',
+      index: -1,
+      startedAt: 0,
+      durationMs: settings.seconds * 1000,
+    },
+    answers: null,
+    results: null,
+  });
+}

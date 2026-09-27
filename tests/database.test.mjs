@@ -596,3 +596,164 @@ test('expired rooms reject reads and writes; private decks reject unbounded data
   await assertFails(get(ref(host, `${path}/state`)));
   await assertFails(update(ref(host, `${path}/state`), { phase: 'closed' }));
 });
+test('host can rematch a finished room and players answer the new game', async () => {
+  const host = db('host'),
+    a = db('anna'),
+    cara = db('cara');
+  const p = 'bibleParty/rooms/333333';
+  const settings = {
+    category: 'All Scripture',
+    difficulty: 'mixed',
+    rounds: 1,
+    seconds: 20,
+  };
+  await assertSucceeds(
+    set(ref(host, `${p}/meta`), {
+      hostUid: 'host',
+      createdAt: serverTimestamp(),
+      expiresAt: Date.now() + 3600000,
+      settings,
+    }),
+  );
+  const createdAt = (await get(ref(host, `${p}/meta/createdAt`))).val();
+  await assertSucceeds(
+    update(ref(host, p), {
+      private: { deck: [privateQuestion] },
+      state: { phase: 'lobby', index: -1, startedAt: 0, durationMs: 20000 },
+    }),
+  );
+  await assertSucceeds(
+    set(ref(a, `${p}/players/anna`), {
+      name: 'Anna',
+      avatar: 0,
+      joinedAt: serverTimestamp(),
+    }),
+  );
+  await assertSucceeds(
+    set(ref(host, `${p}/state`), {
+      phase: 'question',
+      index: 0,
+      startedAt: serverTimestamp(),
+      durationMs: 20000,
+      question,
+    }),
+  );
+  await assertSucceeds(
+    set(ref(a, `${p}/answers/q0/anna`), {
+      choice: 0,
+      submittedAt: serverTimestamp(),
+    }),
+  );
+  const rematch = (
+    seconds,
+    { created = createdAt, dropResults = true } = {},
+  ) => {
+    const payload = {
+      meta: {
+        hostUid: 'host',
+        createdAt: created,
+        expiresAt: Date.now() + 3600000,
+        settings: { ...settings, seconds },
+      },
+      private: { deck: [privateQuestion] },
+      state: {
+        phase: 'lobby',
+        index: -1,
+        startedAt: 0,
+        durationMs: seconds * 1000,
+      },
+      answers: null,
+    };
+    if (dropResults) payload.results = null;
+    return payload;
+  };
+  await assertFails(update(ref(host, p), rematch(20)));
+  await assertFails(
+    set(ref(host, `${p}/private`), { deck: [privateQuestion] }),
+  );
+  await assertFails(
+    update(ref(host, `${p}/meta`), {
+      settings: { ...settings, seconds: 10 },
+    }),
+  );
+  await assertSucceeds(update(ref(host, `${p}/state`), { phase: 'closing' }));
+  const current = (await get(ref(host, `${p}/state`))).val();
+  const result = {
+    correctIndex: 0,
+    reference: 'Genesis 6:14',
+    explanation: 'God instructed Noah to build an ark.',
+    points: {
+      anna: {
+        points: 900,
+        correct: true,
+        streak: 1,
+        speedBonus: 400,
+        streakBonus: 0,
+      },
+    },
+  };
+  await assertSucceeds(
+    update(ref(host, p), {
+      state: { ...current, phase: 'reveal' },
+      'results/q0': result,
+    }),
+  );
+  await assertFails(update(ref(host, p), rematch(20)));
+  await assertSucceeds(update(ref(host, `${p}/state`), { phase: 'finished' }));
+  await assertFails(update(ref(a, p), rematch(20)));
+  await assertFails(
+    update(ref(host, p), rematch(20, { created: createdAt + 1 })),
+  );
+  await assertFails(update(ref(host, p), rematch(20, { dropResults: false })));
+  await assertSucceeds(update(ref(host, p), rematch(10)));
+  const [metaSnap, stateSnap, playersSnap, answersSnap, resultsSnap] =
+    await Promise.all([
+      get(ref(host, `${p}/meta`)),
+      get(ref(host, `${p}/state`)),
+      get(ref(host, `${p}/players`)),
+      get(ref(host, `${p}/answers`)),
+      get(ref(host, `${p}/results`)),
+    ]);
+  const state = stateSnap.val();
+  const meta = metaSnap.val();
+  assert.equal(state.phase, 'lobby');
+  assert.equal(state.index, -1);
+  assert.equal(state.question, undefined);
+  assert.equal(meta.createdAt, createdAt);
+  assert.equal(meta.hostUid, 'host');
+  assert.equal(meta.settings.seconds, 10);
+  assert.equal(meta.settings.rounds, 1);
+  assert.equal(playersSnap.val().anna.name, 'Anna');
+  assert.equal(answersSnap.val(), null);
+  assert.equal(resultsSnap.val(), null);
+  await assertFails(
+    set(ref(a, `${p}/players/anna`), {
+      name: 'Annabel',
+      avatar: 3,
+      joinedAt: serverTimestamp(),
+    }),
+  );
+  await assertSucceeds(
+    set(ref(cara, `${p}/players/cara`), {
+      name: 'Cara',
+      avatar: 2,
+      joinedAt: serverTimestamp(),
+    }),
+  );
+  await assertSucceeds(
+    set(ref(host, `${p}/state`), {
+      phase: 'question',
+      index: 0,
+      startedAt: serverTimestamp(),
+      durationMs: 10000,
+      question,
+    }),
+  );
+  await assertSucceeds(
+    set(ref(a, `${p}/answers/q0/anna`), {
+      choice: 1,
+      submittedAt: serverTimestamp(),
+    }),
+  );
+  assert.equal((await get(ref(a, `${p}/answers/q0/anna`))).val().choice, 1);
+});

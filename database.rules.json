@@ -7,13 +7,13 @@
         "$code": {
           "meta": {
             ".read": "auth != null",
-            ".write": "auth != null && !data.exists() && newData.exists() && newData.child('hostUid').val() === auth.uid && $code.matches(/^[0-9]{6}$/)",
+            ".write": "auth != null && newData.exists() && newData.child('hostUid').val() === auth.uid && $code.matches(/^[0-9]{6}$/) && (!data.exists() || (data.child('hostUid').val() === newData.child('hostUid').val() && data.child('createdAt').val() === newData.child('createdAt').val() && newData.parent().child('state/phase').val() === 'lobby'))",
             ".validate": "newData.hasChildren(['hostUid','createdAt','expiresAt','settings'])",
             "hostUid": {
               ".validate": "newData.isString() && newData.val() === auth.uid"
             },
             "createdAt": {
-              ".validate": "newData.isNumber() && newData.val() === now"
+              ".validate": "newData.isNumber() && (!data.exists() ? newData.val() === now : newData.val() === data.val())"
             },
             "expiresAt": {
               ".validate": "newData.isNumber() && newData.val() > now && newData.val() <= now + 43260000"
@@ -43,7 +43,7 @@
           "state": {
             ".read": "(auth != null && (root.child('bibleParty/rooms').child($code).child('meta/hostUid').val() === auth.uid || root.child('bibleParty/rooms').child($code).child('players').child(auth.uid).exists())) && root.child('bibleParty/rooms').child($code).child('meta/expiresAt').val() > now",
             ".write": "auth != null && root.child('bibleParty/rooms').child($code).child('meta/hostUid').val() === auth.uid && root.child('bibleParty/rooms').child($code).child('meta/expiresAt').val() > now && newData.exists()",
-            ".validate": "newData.hasChildren(['phase','index','startedAt','durationMs']) && ((!data.exists() && newData.child('phase').val() === 'lobby' && newData.child('index').val() === -1) || (data.exists() && newData.child('phase').val() === 'closed') || ((data.child('phase').val() === 'lobby' || data.child('phase').val() === 'reveal') && newData.child('phase').val() === 'question' && newData.child('index').val() === data.child('index').val() + 1 && newData.child('index').val() < root.child('bibleParty/rooms').child($code).child('meta/settings/rounds').val() && newData.child('startedAt').val() === now && newData.child('question').exists()) || (newData.child('index').val() === data.child('index').val() && newData.child('startedAt').val() === data.child('startedAt').val() && ((data.child('phase').val() === 'question' && newData.child('phase').val() === 'closing') || (data.child('phase').val() === 'closing' && newData.child('phase').val() === 'reveal') || (data.child('phase').val() === 'reveal' && newData.child('phase').val() === 'finished' && data.child('index').val() === root.child('bibleParty/rooms').child($code).child('meta/settings/rounds').val() - 1))))",
+            ".validate": "newData.hasChildren(['phase','index','startedAt','durationMs']) && ((!data.exists() && newData.child('phase').val() === 'lobby' && newData.child('index').val() === -1) || (data.exists() && newData.child('phase').val() === 'closed') || ((data.child('phase').val() === 'lobby' || data.child('phase').val() === 'reveal') && newData.child('phase').val() === 'question' && newData.child('index').val() === data.child('index').val() + 1 && newData.child('index').val() < root.child('bibleParty/rooms').child($code).child('meta/settings/rounds').val() && newData.child('startedAt').val() === now && newData.child('question').exists()) || (newData.child('index').val() === data.child('index').val() && newData.child('startedAt').val() === data.child('startedAt').val() && ((data.child('phase').val() === 'question' && newData.child('phase').val() === 'closing') || (data.child('phase').val() === 'closing' && newData.child('phase').val() === 'reveal') || (data.child('phase').val() === 'reveal' && newData.child('phase').val() === 'finished' && data.child('index').val() === root.child('bibleParty/rooms').child($code).child('meta/settings/rounds').val() - 1))) || (data.child('phase').val() === 'finished' && newData.child('phase').val() === 'lobby' && newData.child('index').val() === -1 && !newData.child('question').exists() && newData.child('startedAt').val() === 0 && !newData.parent().child('answers').exists() && !newData.parent().child('results').exists()))",
             "phase": {
               ".validate": "newData.isString()"
             },
@@ -54,7 +54,7 @@
               ".validate": "newData.isNumber()"
             },
             "durationMs": {
-              ".validate": "newData.val() === root.child('bibleParty/rooms').child($code).child('meta/settings/seconds').val() * 1000"
+              ".validate": "newData.val() === newData.parent().parent().child('meta/settings/seconds').val() * 1000"
             },
             "question": {
               ".validate": "newData.hasChildren(['id','category','difficulty','question','options'])",
@@ -124,7 +124,7 @@
           },
           "private": {
             ".read": "auth != null && root.child('bibleParty/rooms').child($code).child('meta/hostUid').val() === auth.uid && root.child('bibleParty/rooms').child($code).child('meta/expiresAt').val() > now",
-            ".write": "auth != null && root.child('bibleParty/rooms').child($code).child('meta/hostUid').val() === auth.uid && root.child('bibleParty/rooms').child($code).child('meta/expiresAt').val() > now && !data.exists() && newData.exists()",
+            ".write": "auth != null && root.child('bibleParty/rooms').child($code).child('meta/hostUid').val() === auth.uid && root.child('bibleParty/rooms').child($code).child('meta/expiresAt').val() > now && newData.exists() && (!data.exists() || newData.parent().child('state/phase').val() === 'lobby')",
             ".validate": "newData.hasChildren(['deck'])",
             "deck": {
               ".validate": "newData.hasChildren(['0'])",
@@ -168,6 +168,7 @@
           },
           "answers": {
             ".read": "auth != null && root.child('bibleParty/rooms').child($code).child('meta/hostUid').val() === auth.uid && root.child('bibleParty/rooms').child($code).child('meta/expiresAt').val() > now",
+            ".write": "auth != null && root.child('bibleParty/rooms').child($code).child('meta/hostUid').val() === auth.uid && root.child('bibleParty/rooms').child($code).child('meta/expiresAt').val() > now && !newData.exists() && newData.parent().child('state/phase').val() === 'lobby'",
             "$round": {
               "$uid": {
                 ".read": "auth != null && auth.uid === $uid && root.child('bibleParty/rooms').child($code).child('meta/expiresAt').val() > now",
@@ -187,6 +188,7 @@
           },
           "results": {
             ".read": "(auth != null && (root.child('bibleParty/rooms').child($code).child('meta/hostUid').val() === auth.uid || root.child('bibleParty/rooms').child($code).child('players').child(auth.uid).exists())) && root.child('bibleParty/rooms').child($code).child('meta/expiresAt').val() > now",
+            ".write": "auth != null && root.child('bibleParty/rooms').child($code).child('meta/hostUid').val() === auth.uid && root.child('bibleParty/rooms').child($code).child('meta/expiresAt').val() > now && !newData.exists() && newData.parent().child('state/phase').val() === 'lobby'",
             "$round": {
               ".write": "auth != null && root.child('bibleParty/rooms').child($code).child('meta/hostUid').val() === auth.uid && root.child('bibleParty/rooms').child($code).child('meta/expiresAt').val() > now && !data.exists() && newData.exists() && root.child('bibleParty/rooms').child($code).child('state/phase').val() === 'closing' && $round === 'q' + root.child('bibleParty/rooms').child($code).child('state/index').val()",
               ".validate": "newData.hasChildren(['correctIndex','reference','explanation','points'])",

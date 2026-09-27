@@ -60,7 +60,9 @@ import {
   revealRound,
   closeRoom,
   readMeta,
+  rematchRoom,
 } from '@/lib/game';
+import { loadPlayerProfile, savePlayerProfile } from '@/lib/player-profile';
 import { identity, friendlyError } from '@/lib/firebase';
 import { leaderboard } from '@/lib/scoring';
 import {
@@ -131,10 +133,27 @@ function Picker({
   );
 }
 
-function HostSetup() {
+const ROUND_CHOICES = [5, 10, 15, 20];
+const SECOND_CHOICES = [0, 10, 20, 30];
+function nearestChoice(value: number, choices: number[]) {
+  return choices.reduce((best, choice) =>
+    Math.abs(choice - value) < Math.abs(best - value) ? choice : best,
+  );
+}
+function formSettings(settings: Settings): Settings {
+  return {
+    ...settings,
+    rounds: nearestChoice(settings.rounds, ROUND_CHOICES),
+    seconds: nearestChoice(settings.seconds, SECOND_CHOICES),
+  };
+}
+
+function HostSetup({ code }: { code?: string }) {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [blocked, setBlocked] = useState('');
+  const [roomReady, setRoomReady] = useState(!code);
   const [bank, setBank] = useState<Question[] | null>(null);
   const [categories, setCategories] = useState<string[]>([...CATEGORIES]);
   const [bankAttempt, setBankAttempt] = useState(0);
@@ -161,6 +180,31 @@ function HostSetup() {
       stopped = true;
     };
   }, [bankAttempt]);
+  useEffect(() => {
+    if (!code) return;
+    let stopped = false;
+    void (async () => {
+      try {
+        const [meta, id] = await Promise.all([readMeta(code), identity()]);
+        if (stopped) return;
+        if (!meta)
+          throw new Error(
+            'This room wasn’t found. Return home and check the game code.',
+          );
+        if (meta.hostUid !== id)
+          throw new Error(
+            'This room belongs to another host. Open it in the browser that created it.',
+          );
+        setSettings(formSettings(meta.settings));
+        setRoomReady(true);
+      } catch (e) {
+        if (!stopped) setBlocked(friendlyError(e));
+      }
+    })();
+    return () => {
+      stopped = true;
+    };
+  }, [code]);
   const available = (bank ?? []).filter(
     (q) =>
       (settings.category === 'All Scripture' ||
@@ -172,18 +216,39 @@ function HostSetup() {
     setBusy(true);
     setError('');
     try {
-      const room = await createRoom(settings);
-      location.hash = `host/${room.code}`;
+      if (code) {
+        await rematchRoom(code, settings);
+        location.hash = `host/${code}`;
+      } else {
+        const room = await createRoom(settings);
+        location.hash = `host/${room.code}`;
+      }
     } catch (e) {
       setError(friendlyError(e));
     } finally {
       setBusy(false);
     }
   }
+  if (code && !roomReady && !blocked)
+    return (
+      <main className="setup-main">
+        <a className="back-link" href={`#host/${code}`}>
+          <ArrowLeft size={17} /> Back to the finale
+        </a>
+        <section className="setup-card">
+          <span className="eyebrow">THE DIRECTOR’S DESK</span>
+          <h1>Set the stage.</h1>
+          <p>
+            <BusyIcon /> Opening this room…
+          </p>
+        </section>
+      </main>
+    );
   return (
     <main className="setup-main">
-      <a className="back-link" href="#">
-        <ArrowLeft size={17} /> Back to the party
+      <a className="back-link" href={code ? `#host/${code}` : '#'}>
+        <ArrowLeft size={17} />{' '}
+        {code ? 'Back to the finale' : 'Back to the party'}
       </a>
       <section className="setup-card">
         <span className="setup-icon">
@@ -271,7 +336,7 @@ function HostSetup() {
             )}
           </span>
         </div>
-        <ErrorMessage message={error} />
+        <ErrorMessage message={blocked || error} />
         {bank === null && error && (
           <button
             className="secondary-button full"
@@ -288,12 +353,23 @@ function HostSetup() {
         )}
         <button
           className="primary-button full"
-          disabled={busy || bank === null || available === 0}
+          disabled={
+            busy ||
+            !!blocked ||
+            bank === null ||
+            available === 0 ||
+            (!!code && !roomReady)
+          }
           onClick={create}
         >
           {busy ? (
             <>
-              <BusyIcon /> Opening your room…
+              <BusyIcon />{' '}
+              {code ? 'Opening the next game…' : 'Opening your room…'}
+            </>
+          ) : code ? (
+            <>
+              Start the next game <ArrowRight size={20} />
             </>
           ) : (
             <>
@@ -302,7 +378,9 @@ function HostSetup() {
           )}
         </button>
         <p className="muted-note">
-          Next up: a code and QR for everyone to join.{' '}
+          {code
+            ? 'Same room, next game. Contestants who already joined stay seated. '
+            : 'Next up: a code and QR for everyone to join. '}
           <a href="#questions" className="manager-text-button">
             Manage questions ↗
           </a>
@@ -313,8 +391,8 @@ function HostSetup() {
 }
 
 function JoinSetup({ code }: { code: string }) {
-  const [name, setName] = useState('');
-  const [avatar, setAvatar] = useState(0);
+  const [name, setName] = useState(() => loadPlayerProfile().name);
+  const [avatar, setAvatar] = useState(() => loadPlayerProfile().avatar);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function join(event: React.FormEvent) {
@@ -324,6 +402,7 @@ function JoinSetup({ code }: { code: string }) {
     setError('');
     try {
       await joinRoom(code, name, avatar);
+      savePlayerProfile({ name, avatar });
       location.hash = `play/${code}`;
     } catch (e) {
       setError(friendlyError(e));
@@ -528,8 +607,7 @@ const Scoreboard = memo(function Scoreboard({
     >
       <div className="section-heading">
         <h2>
-          {headingIcon}{' '}
-          {finished ? 'The final standings' : 'The leaderboard'}
+          {headingIcon} {finished ? 'The final standings' : 'The leaderboard'}
         </h2>
         <span>
           {broadcast && ranked.length > 5
@@ -800,10 +878,14 @@ function Finale({
   room,
   uid,
   host,
+  code,
+  onReturn,
 }: {
   room: RoomView;
   uid: string;
   host: boolean;
+  code: string;
+  onReturn?: () => void;
 }) {
   const ranked = leaderboard(room.players, room.results);
   const winner = ranked[0];
@@ -877,10 +959,15 @@ function Finale({
       )}
       <Scoreboard room={room} uid={host ? '' : uid} broadcast={host} />
       <div className="finale-actions">
-        <a className="primary-button" href={host ? '#host' : '#'}>
-          {host ? 'Host another game' : 'Back to the party'}{' '}
-          <RefreshCw size={19} />
-        </a>
+        {host ? (
+          <a className="primary-button" href={`#host/${code}/setup`}>
+            Host another game <RefreshCw size={19} />
+          </a>
+        ) : (
+          <button className="primary-button" type="button" onClick={onReturn}>
+            Back to the party <RefreshCw size={19} />
+          </button>
+        )}
       </div>
     </main>
   );
@@ -897,6 +984,8 @@ function ActiveRoom({ code, host }: { code: string; host: boolean }) {
   );
   const [busy, setBusy] = useState(false);
   const [endOpen, setEndOpen] = useState(false);
+  const [returned, setReturned] = useState(false);
+  const [seenPhase, setSeenPhase] = useState(room.state?.phase);
   const [submission, setSubmission] = useState<{
     index: number;
     choice: number;
@@ -912,6 +1001,10 @@ function ActiveRoom({ code, host }: { code: string; host: boolean }) {
   const revealLock = useRef(false);
   const state = room.state;
   const index = state?.index ?? -1;
+  if (state?.phase !== seenPhase) {
+    setSeenPhase(state?.phase);
+    if (state?.phase !== 'finished') setReturned(false);
+  }
   const result = room.results[`q${index}`];
   const mine = result?.points?.[uid];
   const own = room.ownAnswers[`q${index}`];
@@ -1229,354 +1322,368 @@ function ActiveRoom({ code, host }: { code: string; host: boolean }) {
             void action(() => startNext(code));
           }}
         />
+      ) : state.phase === 'finished' && !host && returned ? (
+        <main className="loading-room">
+          <span className="room-pill">
+            ROOM {code.slice(0, 3)} {code.slice(3)}
+          </span>
+          <h1>You’re back in the party.</h1>
+          <p>Your host is setting the next game.</p>
+        </main>
       ) : state.phase === 'finished' ? (
-        <Finale room={room} uid={uid} host={host} />
+        <Finale
+          room={room}
+          uid={uid}
+          host={host}
+          code={code}
+          onReturn={() => setReturned(true)}
+        />
       ) : (
         <main
           className={`round-main ${host ? 'tv-round' : 'phone-round'} ${showingResult ? 'round-revealed' : ''}`}
         >
           <div className="round-stage">
-          <div className="round-status">
-            <span className="round-number">
-              QUESTION <b>{index + 1}</b>
-              <span>/ {room.meta?.settings.rounds}</span>
-            </span>
-            {host ? (
-              <span className="answered-count">
-                <Users size={18} />
-                {Object.keys(room.answers).length} /{' '}
-                {Object.keys(room.players).length} answered
+            <div className="round-status">
+              <span className="round-number">
+                QUESTION <b>{index + 1}</b>
+                <span>/ {room.meta?.settings.rounds}</span>
               </span>
-            ) : (
-              <span className="player-score">
-                {AVATARS[room.players[uid]?.avatar ?? 0]}{' '}
-                {me?.score.toLocaleString() ?? 0} <small>pts</small>
-              </span>
-            )}
-          </div>
-          <motion.section
-            key={`question-${index}`}
-            initial={{
-              opacity: 0,
-              y: reducedMotion ? 0 : -24,
-              rotateX: reducedMotion ? 0 : 12,
-              scale: reducedMotion ? 1 : 0.97,
-            }}
-            animate={{ opacity: 1, y: 0, rotateX: 0, scale: 1 }}
-            transition={{ type: 'spring', stiffness: 240, damping: 24 }}
-            className={`question-stage ${showingResult ? 'revealed' : ''} ${untimed ? 'untimed' : ''}`}
-          >
-            <div className="question-tags">
-              <span>{question?.category}</span>
-              <span>{question?.difficulty}</span>
-              {!showingResult && untimed && (
-                <span className="open-round">No time limit</span>
+              {host ? (
+                <span className="answered-count">
+                  <Users size={18} />
+                  {Object.keys(room.answers).length} /{' '}
+                  {Object.keys(room.players).length} answered
+                </span>
+              ) : (
+                <span className="player-score">
+                  {AVATARS[room.players[uid]?.avatar ?? 0]}{' '}
+                  {me?.score.toLocaleString() ?? 0} <small>pts</small>
+                </span>
+              )}
+            </div>
+            <motion.section
+              key={`question-${index}`}
+              initial={{
+                opacity: 0,
+                y: reducedMotion ? 0 : -24,
+                rotateX: reducedMotion ? 0 : 12,
+                scale: reducedMotion ? 1 : 0.97,
+              }}
+              animate={{ opacity: 1, y: 0, rotateX: 0, scale: 1 }}
+              transition={{ type: 'spring', stiffness: 240, damping: 24 }}
+              className={`question-stage ${showingResult ? 'revealed' : ''} ${untimed ? 'untimed' : ''}`}
+            >
+              <div className="question-tags">
+                <span>{question?.category}</span>
+                <span>{question?.difficulty}</span>
+                {!showingResult && untimed && (
+                  <span className="open-round">No time limit</span>
+                )}
+                {!showingResult && !untimed && (
+                  <span
+                    className={`timer ${remaining <= 5 ? 'urgent' : ''}`}
+                    aria-label={`${remaining} seconds remaining`}
+                  >
+                    <svg
+                      className="timer-ring"
+                      viewBox="0 0 100 100"
+                      aria-hidden="true"
+                    >
+                      <circle
+                        className="timer-ring-track"
+                        cx="50"
+                        cy="50"
+                        r="44"
+                      />
+                      <circle
+                        cx="50"
+                        cy="50"
+                        r="44"
+                        pathLength="100"
+                        strokeDasharray="100"
+                        strokeDashoffset={100 - progress}
+                      />
+                    </svg>
+                    <b>{state.phase === 'closing' ? 0 : remaining}</b>
+                    <small>SEC</small>
+                  </span>
+                )}
+                {showingResult && (
+                  <span className="reveal-label">
+                    <CheckCircle2 size={16} /> ANSWER REVEALED
+                  </span>
+                )}
+              </div>
+              {host ? (
+                <h1 ref={questionHeading} tabIndex={-1}>
+                  {question?.question}
+                </h1>
+              ) : (
+                <p className="screen-prompt" ref={screenPrompt} tabIndex={-1}>
+                  Read the question on the big screen.
+                </p>
               )}
               {!showingResult && !untimed && (
-                <span
-                  className={`timer ${remaining <= 5 ? 'urgent' : ''}`}
-                  aria-label={`${remaining} seconds remaining`}
+                <div
+                  className="timer-track"
+                  role="progressbar"
+                  aria-label="Time remaining"
+                  aria-valuenow={Math.round(progress)}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
                 >
-                  <svg
-                    className="timer-ring"
-                    viewBox="0 0 100 100"
-                    aria-hidden="true"
-                  >
-                    <circle
-                      className="timer-ring-track"
-                      cx="50"
-                      cy="50"
-                      r="44"
-                    />
-                    <circle
-                      cx="50"
-                      cy="50"
-                      r="44"
-                      pathLength="100"
-                      strokeDasharray="100"
-                      strokeDashoffset={100 - progress}
-                    />
-                  </svg>
-                  <b>{state.phase === 'closing' ? 0 : remaining}</b>
-                  <small>SEC</small>
-                </span>
+                  <div style={{ width: `${progress}%` }} />
+                </div>
               )}
-              {showingResult && (
-                <span className="reveal-label">
-                  <CheckCircle2 size={16} /> ANSWER REVEALED
-                </span>
-              )}
-            </div>
-            {host ? (
-              <h1 ref={questionHeading} tabIndex={-1}>
-                {question?.question}
-              </h1>
-            ) : (
-              <p className="screen-prompt" ref={screenPrompt} tabIndex={-1}>
-                Read the question on the big screen.
-              </p>
-            )}
-            {!showingResult && !untimed && (
-              <div
-                className="timer-track"
-                role="progressbar"
-                aria-label="Time remaining"
-                aria-valuenow={Math.round(progress)}
-                aria-valuemin={0}
-                aria-valuemax={100}
+            </motion.section>
+            {showingResult && !host && (
+              <section
+                className={`answer-feedback ${mine?.correct ? 'correct-feedback' : 'wrong-feedback'}`}
+                aria-live="polite"
               >
-                <div style={{ width: `${progress}%` }} />
-              </div>
-            )}
-          </motion.section>
-          {showingResult && !host && (
-            <section
-              className={`answer-feedback ${mine?.correct ? 'correct-feedback' : 'wrong-feedback'}`}
-              aria-live="polite"
-            >
-              <span>
-                {mine?.correct ? (
-                  <CheckCircle2 size={32} />
-                ) : (
-                  <BookOpen size={32} />
-                )}
-              </span>
-              <div>
-                <h2>
-                  {mine?.correct
-                    ? 'That’s a winning answer!'
-                    : own
-                      ? 'A little wiser for next time.'
-                      : untimed
-                        ? 'The round closed before you locked in.'
-                        : 'Time got away from you.'}
-                </h2>
-                <p>
-                  {mine?.correct
-                    ? `+${mine.points.toLocaleString()} points`
-                    : 'The next question is a fresh start.'}
-                  {(mine?.streak ?? 0) > 1 && (
-                    <b>
-                      <Flame size={16} />
-                      {mine?.streak} in a row
-                    </b>
-                  )}
-                </p>
-                {mine?.correct && (
-                  <small>
-                    500 correct
-                    {untimed ? '' : ` + ${mine.speedBonus} speed`} +{' '}
-                    {mine.streakBonus} streak
-                  </small>
-                )}
-              </div>
-            </section>
-          )}
-          {!host && !showingResult && (locked || pending) && (
-            <div className="locked-message" role="status">
-              {pending ? <BusyIcon /> : <CheckCircle2 size={28} />}
-              <div>
-                <strong>
-                  {pending ? 'Sending your answer…' : 'Answer locked in!'}
-                </strong>
-                <p>
-                  {pending
-                    ? 'Hang tight for confirmation.'
-                    : 'Eyes on the big screen. Let’s see how you did.'}
-                </p>
-              </div>
-            </div>
-          )}
-          {!host && !showingResult && !own && !pending && remaining === 0 && (
-            <div className="locked-message" role="status">
-              <Clock3 size={26} />
-              <div>
-                <strong>Time’s up!</strong>
-                <p>Let’s see the answer.</p>
-              </div>
-            </div>
-          )}
-          {!host &&
-            state.phase === 'question' &&
-            !locked &&
-            !pending &&
-            remaining > 0 && (
-              <p className="controller-hint">
-                <Zap size={16} />{' '}
-                {untimed
-                  ? 'No time limit. Tap once to lock your answer.'
-                  : 'Tap once to lock your answer.'}
-              </p>
-            )}
-          {!host && state.phase === 'closing' && (
-            <p className="controller-hint" role="status">
-              <BusyIcon /> Answers locked. The results are coming in…
-            </p>
-          )}
-          <div className="answers-grid">
-            {question?.options.map((option, i) => {
-              const correct = showingResult && result?.correctIndex === i;
-              const chosen = selected === i;
-              const css = `answer-tile answer-${i} ${correct ? 'correct-option' : ''} ${showingResult && !correct ? 'dimmed' : ''} ${chosen ? 'chosen' : ''}`;
-              const content = (
-                <>
-                  <span className="answer-letter">
-                    {['A', 'B', 'C', 'D'][i]}
-                  </span>
-                  <span>{option}</span>
-                  {host && showingResult && correct && (
-                    <span className="correct-label">CORRECT ANSWER</span>
-                  )}
-                  {correct && (
-                    <CheckCircle2 className="answer-check" size={25} />
-                  )}{' '}
-                  {!host && chosen && !correct && (
-                    <span className="your-pick">
-                      {pending ? 'SENDING' : 'YOUR PICK'}
-                    </span>
-                  )}
-                </>
-              );
-              return host ? (
-                <motion.div
-                  initial={{
-                    opacity: 0,
-                    x: reducedMotion ? 0 : i % 2 ? 35 : -35,
-                    scale: reducedMotion ? 1 : 0.95,
-                  }}
-                  animate={{ opacity: 1, x: 0, scale: 1 }}
-                  transition={{
-                    delay: reducedMotion ? 0 : i * 0.045,
-                    duration: 0.25,
-                  }}
-                  className={css}
-                  key={`${index}-${i}`}
-                >
-                  {content}
-                </motion.div>
-              ) : (
-                <button
-                  className={css}
-                  key={`${index}-${i}`}
-                  disabled={
-                    busy ||
-                    !!own ||
-                    state.phase !== 'question' ||
-                    remaining === 0 ||
-                    !connected
-                  }
-                  onClick={() => void answer(i)}
-                  aria-pressed={chosen}
-                >
-                  {content}
-                </button>
-              );
-            })}
-          </div>
-          {host && !showingResult && (
-            <div
-              className="contestant-rail"
-              aria-label="Contestant answer status"
-            >
-              <span className="rail-label">
-                {state.phase === 'closing'
-                  ? 'ANSWERS LOCKED'
-                  : 'IN THE SPOTLIGHT'}
-              </span>
-              <div>
-                {Object.entries(room.players)
-                  .slice(0, 10)
-                  .map(([id, player]) => (
-                    <span
-                      key={id}
-                      className={`contestant-light ${room.answers[id] ? 'has-answered' : ''}`}
-                      title={`${player.name}: ${room.answers[id] ? 'Answer locked' : 'Thinking'}`}
-                    >
-                      <span>{AVATARS[player.avatar]}</span>
-                      {room.answers[id] && <Check size={12} />}
-                      <span className="sr-only">
-                        {player.name}:{' '}
-                        {room.answers[id] ? 'Answer locked' : 'Thinking'}
-                      </span>
-                    </span>
-                  ))}
-                {Object.keys(room.players).length > 10 && (
-                  <span className="extra-contestants">
-                    +{Object.keys(room.players).length - 10}
-                  </span>
-                )}
-              </div>
-              <span className="rail-caption">
-                {state.phase === 'closing'
-                  ? 'The results are coming in…'
-                  : !untimed && remaining <= 5
-                    ? 'Final seconds. Lock it in!'
-                    : untimed
-                      ? 'No time limit. Answer when you’re ready.'
-                      : 'Watch the screen. Answer on your phone.'}
-              </span>
-            </div>
-          )}
-          {showingResult && result && (
-            <section className="verse-reveal">
-              <BookOpen size={24} />
-              <div>
-                <a
-                  href={`https://www.biblegateway.com/passage/?search=${encodeURIComponent(result.reference)}&version=KJV`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {result.reference} <ArrowRight size={15} />
-                </a>
-                <p>{result.explanation}</p>
-              </div>
-            </section>
-          )}
-          {host ? (
-            <div className="host-round-actions">
-              <span>
-                {showingResult
-                  ? 'The scores are in. Ready for the next round?'
-                  : state.phase === 'closing'
-                    ? 'Answers locked. Checking the scores…'
-                    : untimed
-                      ? 'No time limit. Reveal the answer when you’re ready.'
-                      : 'Look at the big screen. Answer on your phone.'}
-              </span>
-              {showingResult ? (
-                <button
-                  className="primary-button"
-                  disabled={busy || !connected}
-                  onClick={() => void action(() => startNext(code))}
-                >
-                  {busy ? (
-                    <BusyIcon />
-                  ) : index + 1 === (room.meta?.settings.rounds ?? 0) ? (
-                    <Trophy size={20} />
+                <span>
+                  {mine?.correct ? (
+                    <CheckCircle2 size={32} />
                   ) : (
-                    <ArrowRight size={20} />
-                  )}{' '}
-                  {index + 1 === (room.meta?.settings.rounds ?? 0)
-                    ? 'The final results'
-                    : 'Next question'}
-                </button>
-              ) : (
-                <button
-                  className="secondary-button"
-                  disabled={busy || !connected}
-                  onClick={() => void action(reveal)}
-                >
-                  Reveal answer <ArrowRight size={18} />
-                </button>
+                    <BookOpen size={32} />
+                  )}
+                </span>
+                <div>
+                  <h2>
+                    {mine?.correct
+                      ? 'That’s a winning answer!'
+                      : own
+                        ? 'A little wiser for next time.'
+                        : untimed
+                          ? 'The round closed before you locked in.'
+                          : 'Time got away from you.'}
+                  </h2>
+                  <p>
+                    {mine?.correct
+                      ? `+${mine.points.toLocaleString()} points`
+                      : 'The next question is a fresh start.'}
+                    {(mine?.streak ?? 0) > 1 && (
+                      <b>
+                        <Flame size={16} />
+                        {mine?.streak} in a row
+                      </b>
+                    )}
+                  </p>
+                  {mine?.correct && (
+                    <small>
+                      500 correct
+                      {untimed ? '' : ` + ${mine.speedBonus} speed`} +{' '}
+                      {mine.streakBonus} streak
+                    </small>
+                  )}
+                </div>
+              </section>
+            )}
+            {!host && !showingResult && (locked || pending) && (
+              <div className="locked-message" role="status">
+                {pending ? <BusyIcon /> : <CheckCircle2 size={28} />}
+                <div>
+                  <strong>
+                    {pending ? 'Sending your answer…' : 'Answer locked in!'}
+                  </strong>
+                  <p>
+                    {pending
+                      ? 'Hang tight for confirmation.'
+                      : 'Eyes on the big screen. Let’s see how you did.'}
+                  </p>
+                </div>
+              </div>
+            )}
+            {!host && !showingResult && !own && !pending && remaining === 0 && (
+              <div className="locked-message" role="status">
+                <Clock3 size={26} />
+                <div>
+                  <strong>Time’s up!</strong>
+                  <p>Let’s see the answer.</p>
+                </div>
+              </div>
+            )}
+            {!host &&
+              state.phase === 'question' &&
+              !locked &&
+              !pending &&
+              remaining > 0 && (
+                <p className="controller-hint">
+                  <Zap size={16} />{' '}
+                  {untimed
+                    ? 'No time limit. Tap once to lock your answer.'
+                    : 'Tap once to lock your answer.'}
+                </p>
               )}
-            </div>
-          ) : (
-            showingResult && (
-              <p className="muted-note">
-                Your host will take you to the next round.
+            {!host && state.phase === 'closing' && (
+              <p className="controller-hint" role="status">
+                <BusyIcon /> Answers locked. The results are coming in…
               </p>
-            )
-          )}
+            )}
+            <div className="answers-grid">
+              {question?.options.map((option, i) => {
+                const correct = showingResult && result?.correctIndex === i;
+                const chosen = selected === i;
+                const css = `answer-tile answer-${i} ${correct ? 'correct-option' : ''} ${showingResult && !correct ? 'dimmed' : ''} ${chosen ? 'chosen' : ''}`;
+                const content = (
+                  <>
+                    <span className="answer-letter">
+                      {['A', 'B', 'C', 'D'][i]}
+                    </span>
+                    <span>{option}</span>
+                    {host && showingResult && correct && (
+                      <span className="correct-label">CORRECT ANSWER</span>
+                    )}
+                    {correct && (
+                      <CheckCircle2 className="answer-check" size={25} />
+                    )}{' '}
+                    {!host && chosen && !correct && (
+                      <span className="your-pick">
+                        {pending ? 'SENDING' : 'YOUR PICK'}
+                      </span>
+                    )}
+                  </>
+                );
+                return host ? (
+                  <motion.div
+                    initial={{
+                      opacity: 0,
+                      x: reducedMotion ? 0 : i % 2 ? 35 : -35,
+                      scale: reducedMotion ? 1 : 0.95,
+                    }}
+                    animate={{ opacity: 1, x: 0, scale: 1 }}
+                    transition={{
+                      delay: reducedMotion ? 0 : i * 0.045,
+                      duration: 0.25,
+                    }}
+                    className={css}
+                    key={`${index}-${i}`}
+                  >
+                    {content}
+                  </motion.div>
+                ) : (
+                  <button
+                    className={css}
+                    key={`${index}-${i}`}
+                    disabled={
+                      busy ||
+                      !!own ||
+                      state.phase !== 'question' ||
+                      remaining === 0 ||
+                      !connected
+                    }
+                    onClick={() => void answer(i)}
+                    aria-pressed={chosen}
+                  >
+                    {content}
+                  </button>
+                );
+              })}
+            </div>
+            {host && !showingResult && (
+              <div
+                className="contestant-rail"
+                aria-label="Contestant answer status"
+              >
+                <span className="rail-label">
+                  {state.phase === 'closing'
+                    ? 'ANSWERS LOCKED'
+                    : 'IN THE SPOTLIGHT'}
+                </span>
+                <div>
+                  {Object.entries(room.players)
+                    .slice(0, 10)
+                    .map(([id, player]) => (
+                      <span
+                        key={id}
+                        className={`contestant-light ${room.answers[id] ? 'has-answered' : ''}`}
+                        title={`${player.name}: ${room.answers[id] ? 'Answer locked' : 'Thinking'}`}
+                      >
+                        <span>{AVATARS[player.avatar]}</span>
+                        {room.answers[id] && <Check size={12} />}
+                        <span className="sr-only">
+                          {player.name}:{' '}
+                          {room.answers[id] ? 'Answer locked' : 'Thinking'}
+                        </span>
+                      </span>
+                    ))}
+                  {Object.keys(room.players).length > 10 && (
+                    <span className="extra-contestants">
+                      +{Object.keys(room.players).length - 10}
+                    </span>
+                  )}
+                </div>
+                <span className="rail-caption">
+                  {state.phase === 'closing'
+                    ? 'The results are coming in…'
+                    : !untimed && remaining <= 5
+                      ? 'Final seconds. Lock it in!'
+                      : untimed
+                        ? 'No time limit. Answer when you’re ready.'
+                        : 'Watch the screen. Answer on your phone.'}
+                </span>
+              </div>
+            )}
+            {showingResult && result && (
+              <section className="verse-reveal">
+                <BookOpen size={24} />
+                <div>
+                  <a
+                    href={`https://www.biblegateway.com/passage/?search=${encodeURIComponent(result.reference)}&version=KJV`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {result.reference} <ArrowRight size={15} />
+                  </a>
+                  <p>{result.explanation}</p>
+                </div>
+              </section>
+            )}
+            {host ? (
+              <div className="host-round-actions">
+                <span>
+                  {showingResult
+                    ? 'The scores are in. Ready for the next round?'
+                    : state.phase === 'closing'
+                      ? 'Answers locked. Checking the scores…'
+                      : untimed
+                        ? 'No time limit. Reveal the answer when you’re ready.'
+                        : 'Look at the big screen. Answer on your phone.'}
+                </span>
+                {showingResult ? (
+                  <button
+                    className="primary-button"
+                    disabled={busy || !connected}
+                    onClick={() => void action(() => startNext(code))}
+                  >
+                    {busy ? (
+                      <BusyIcon />
+                    ) : index + 1 === (room.meta?.settings.rounds ?? 0) ? (
+                      <Trophy size={20} />
+                    ) : (
+                      <ArrowRight size={20} />
+                    )}{' '}
+                    {index + 1 === (room.meta?.settings.rounds ?? 0)
+                      ? 'The final results'
+                      : 'Next question'}
+                  </button>
+                ) : (
+                  <button
+                    className="secondary-button"
+                    disabled={busy || !connected}
+                    onClick={() => void action(reveal)}
+                  >
+                    Reveal answer <ArrowRight size={18} />
+                  </button>
+                )}
+              </div>
+            ) : (
+              showingResult && (
+                <p className="muted-note">
+                  Your host will take you to the next round.
+                </p>
+              )
+            )}
           </div>
           {showingResult && (
             <Scoreboard
@@ -1622,15 +1729,16 @@ function ActiveRoom({ code, host }: { code: string; host: boolean }) {
 }
 
 export default function GameScreens({ route }: { route: string }) {
-  const [kind, code] = route.replace(/^#\/?/, '').split('/');
-  if ((kind === 'host' || kind === 'play') && /^\d{6}$/.test(code ?? ''))
+  const [kind, code, extra] = route.replace(/^#\/?/, '').split('/');
+  const roomCode = /^\d{6}$/.test(code ?? '') ? code : '';
+  if ((kind === 'host' || kind === 'play') && roomCode && !extra)
     return (
       <div
         className={`app-shell ${kind === 'host' ? 'host-shell' : 'player-shell'}`}
       >
         <ActiveRoom
-          key={`${kind}-${code}`}
-          code={code}
+          key={`${kind}-${roomCode}`}
+          code={roomCode}
           host={kind === 'host'}
         />
       </div>
@@ -1644,10 +1752,12 @@ export default function GameScreens({ route }: { route: string }) {
           <Sparkles size={18} /> Let’s make it a show
         </span>
       </header>
-      {kind === 'host' && !code ? (
+      {kind === 'host' && roomCode && extra === 'setup' ? (
+        <HostSetup code={roomCode} />
+      ) : kind === 'host' && !code ? (
         <HostSetup />
-      ) : kind === 'join' && /^\d{6}$/.test(code ?? '') ? (
-        <JoinSetup code={code} />
+      ) : kind === 'join' && roomCode ? (
+        <JoinSetup code={roomCode} />
       ) : (
         <main className="loading-room">
           <h1>That link doesn’t look right.</h1>
