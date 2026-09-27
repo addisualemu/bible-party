@@ -92,11 +92,11 @@ function HomeContent() {
                   <span className="tile-icon">
                     <Monitor size={25} />
                   </span>
-                  <span className="small-tag">ON THE BIG SCREEN</span>
+                  <span className="small-tag">ON THIS COMPUTER</span>
                   <span className="card-number">01</span>
                 </div>
                 <h2>Run the show.</h2>
-                <p>Open a room on your TV. Bring everyone into the game.</p>
+                <p>Run the game here, then open the big screen.</p>
                 <button
                   className="primary-button full"
                   onClick={() => (location.hash = 'host')}
@@ -174,10 +174,11 @@ function HomeContent() {
               <span className="eyebrow">BEFORE THE LIGHTS GO UP</span>
               <DialogTitle>Three steps to showtime.</DialogTitle>
               <DialogDescription>
-                One host, one big screen, and a phone for every player.
+                The host runs the show on this computer and opens the big screen
+                from there.
               </DialogDescription>
               {[
-                'Host opens a room on the TV.',
+                'Host opens a room on this computer, then opens the big screen.',
                 'Players scan the QR code or enter the room code on their phones.',
                 'Tap an answer, build a streak, and race to the top.',
               ].map((step, i) => (

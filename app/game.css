@@ -511,6 +511,12 @@
 .host-launch .primary-button {
   min-width: 235px;
 }
+.host-launch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+}
 .lobby-main > .muted-note {
   margin-top: 14px;
   font-size: 12px;
@@ -1829,7 +1835,12 @@
     align-items: stretch;
     flex-direction: column;
   }
-  .host-launch .primary-button {
+  .host-launch-actions {
+    width: 100%;
+    flex-direction: column;
+  }
+  .host-launch .primary-button,
+  .host-launch .secondary-button {
     width: 100%;
   }
   .round-main {
@@ -2248,4 +2259,142 @@
   height: 100%;
   z-index: 20;
   pointer-events: none;
+}
+.display-shell a,
+.display-shell button {
+  pointer-events: none;
+}
+.display-shell .game-topbar .brand,
+.display-shell .broadcast-label,
+.display-shell .eyebrow,
+.display-shell .room-pill,
+.display-shell .rail-label {
+  display: inline-flex;
+}
+.display-shell .game-topbar .brand {
+  font-size: clamp(28px, 3vw, 44px);
+}
+.display-shell .game-topbar .brand-dot {
+  font-size: 0.7em;
+}
+.display-shell .broadcast-label,
+.display-shell .eyebrow {
+  font-size: clamp(18px, 1.8vw, 26px);
+}
+.display-shell .room-pill {
+  font-size: clamp(20px, 2vw, 30px);
+  padding: 12px 18px;
+}
+.display-shell .connection-banner,
+.display-shell .loading-room p,
+.display-shell .lobby-title p,
+.display-shell .empty-guests p,
+.display-shell .finale-heading p {
+  font-size: clamp(22px, 2.2vw, 32px);
+}
+.display-shell .loading-room h1,
+.display-shell .finale-heading h1 {
+  font-size: clamp(42px, 5vw, 76px);
+}
+.display-shell .invite-copy .field-label,
+.display-shell .section-heading > span,
+.display-shell .count-badge {
+  font-size: clamp(18px, 1.8vw, 26px);
+}
+.display-shell .section-heading h2 {
+  font-size: clamp(26px, 2.6vw, 38px);
+}
+.display-shell .count-badge {
+  min-width: 48px;
+  height: 44px;
+}
+.display-shell .player-chip b {
+  font-size: clamp(20px, 2vw, 30px);
+}
+.display-shell .player-chip > span:first-child {
+  font-size: 48px;
+}
+.display-shell .round-number {
+  font-size: clamp(20px, 2vw, 30px);
+}
+.display-shell .round-number b {
+  font-size: clamp(36px, 4vw, 56px);
+}
+.display-shell .round-number > span,
+.display-shell .answered-count,
+.display-shell .question-tags > span:not(.timer),
+.display-shell .reveal-label,
+.display-shell .correct-label,
+.display-shell .extra-contestants {
+  font-size: clamp(20px, 2vw, 30px);
+}
+.display-shell .question-stage h1,
+.display-shell .display-round.round-revealed .question-stage h1 {
+  font-size: clamp(40px, 4.4vw, 72px);
+}
+.display-shell .timer {
+  width: 128px;
+  height: 128px;
+}
+.display-shell .timer b {
+  font-size: 52px;
+}
+.display-shell .timer small {
+  font-size: 18px;
+}
+.display-shell .display-round .answer-tile,
+.display-shell .display-round.round-revealed .answer-tile {
+  min-height: 120px;
+  font-size: clamp(28px, 2.8vw, 44px);
+}
+.display-shell .answer-letter {
+  height: 64px;
+  min-width: 64px;
+  font-size: 32px;
+}
+.display-shell .contestant-light {
+  width: 68px;
+  height: 68px;
+  font-size: 38px;
+}
+.display-shell .contestant-light > svg {
+  width: 22px;
+  height: 22px;
+}
+.display-shell .verse-reference,
+.display-shell .verse-reveal p {
+  font-size: clamp(22px, 2.2vw, 34px);
+}
+.display-shell .verse-reference {
+  display: block;
+  color: #8de9cc;
+  font-weight: 800;
+}
+.display-shell .verse-reveal > svg {
+  width: 36px;
+  height: 36px;
+}
+.display-shell .broadcast-scores .section-heading h2,
+.display-shell .broadcast-scores .player-name,
+.display-shell .broadcast-scores .rank {
+  font-size: clamp(20px, 2vw, 30px);
+}
+.display-shell .broadcast-scores li strong,
+.display-shell .display-round.round-revealed .broadcast-scores li strong {
+  font-size: clamp(26px, 2.6vw, 40px);
+}
+.display-shell .broadcast-scores li strong small,
+.display-shell .display-round.round-revealed .broadcast-scores li strong small {
+  display: inline;
+  font-size: 20px;
+}
+.display-shell .podium-place > strong {
+  font-size: clamp(24px, 2.4vw, 36px);
+}
+.display-shell .podium-place > span:not(.podium-avatar) {
+  font-size: clamp(20px, 2vw, 28px);
+}
+.display-shell .answered-count svg {
+  width: 30px;
+  height: 30px;
 }
