@@ -1,5 +1,5 @@
 import { createRoom, joinRoom } from './game';
-import { DEFAULT_SETTINGS } from './types';
+import { AVATARS, DEFAULT_SETTINGS } from './types';
 type WebTool = {
   name: string;
   title: string;
@@ -54,7 +54,7 @@ export function registerGameTools() {
         properties: {
           code: { type: 'string', pattern: '^[0-9]{6}$' },
           nickname: { type: 'string', minLength: 2, maxLength: 18 },
-          avatar: { type: 'integer', minimum: 0, maximum: 11 },
+          avatar: { type: 'integer', minimum: 0, maximum: AVATARS.length - 1 },
         },
         required: ['code', 'nickname'],
         additionalProperties: false,

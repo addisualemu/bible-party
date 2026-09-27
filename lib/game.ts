@@ -13,15 +13,16 @@ import { identity, services } from './firebase';
 import { scoreRound, selectDeck } from './scoring';
 import { readServerTimeOffset } from './server-time';
 import { loadQuestionBank } from './question-bank';
-import type {
-  Answer,
-  GameState,
-  Meta,
-  Player,
-  Question,
-  RoomView,
-  RoundResult,
-  Settings,
+import {
+  AVATARS,
+  type Answer,
+  type GameState,
+  type Meta,
+  type Player,
+  type Question,
+  type RoomView,
+  type RoundResult,
+  type Settings,
 } from './types';
 
 export const ROOM_ROOT = 'bibleParty/rooms';
@@ -73,7 +74,7 @@ export async function joinRoom(code: string, name: string, avatar: number) {
   name = name.trim();
   if (name.length < 2 || name.length > 18)
     throw new Error('Choose a name with 2–18 characters.');
-  if (!Number.isInteger(avatar) || avatar < 0 || avatar > 11)
+  if (!Number.isInteger(avatar) || avatar < 0 || avatar >= AVATARS.length)
     throw new Error('Choose an avatar.');
   const uid = await identity();
   const meta = (await get(roomRef(code, 'meta'))).val() as Meta | null;

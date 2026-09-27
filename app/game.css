@@ -137,6 +137,24 @@
   grid-template-columns: repeat(6, 1fr);
   gap: 9px;
   margin: 14px 0 28px;
+  max-height: 196px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px 4px 10px 2px;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: #8aa0c4 #122038;
+}
+.avatar-picker::-webkit-scrollbar {
+  width: 8px;
+}
+.avatar-picker::-webkit-scrollbar-track {
+  background: #122038;
+  border-radius: 8px;
+}
+.avatar-picker::-webkit-scrollbar-thumb {
+  background: #8aa0c4;
+  border-radius: 8px;
 }
 .avatar-picker button {
   aspect-ratio: 1;
@@ -1105,6 +1123,16 @@
   letter-spacing: -0.4px;
   padding-right: 0;
   text-wrap: initial;
+}
+.screen-prompt {
+  margin: 14px 0 2px;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.2px;
+  color: #d7e6fb;
+  text-align: center;
+  outline: none;
 }
 .phone-round .question-tags {
   padding-right: 65px;

@@ -94,7 +94,7 @@
                 ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 18"
               },
               "avatar": {
-                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 11 && newData.val() % 1 === 0"
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 170 && newData.val() % 1 === 0"
               },
               "joinedAt": {
                 ".validate": "newData.val() === now"

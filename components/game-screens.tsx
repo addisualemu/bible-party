@@ -906,6 +906,7 @@ function ActiveRoom({ code, host }: { code: string; host: boolean }) {
   const { effects } = useShowEffects();
   const reducedMotion = !effects;
   const questionHeading = useRef<HTMLHeadingElement>(null);
+  const screenPrompt = useRef<HTMLParagraphElement>(null);
   const audioRef = useRef<AudioContext | null>(null);
   const autoRef = useRef('');
   const revealLock = useRef(false);
@@ -1078,9 +1079,11 @@ function ActiveRoom({ code, host }: { code: string; host: boolean }) {
   useEffect(() => {
     if (state?.phase === 'question') {
       window.scrollTo({ top: 0, behavior: 'auto' });
-      questionHeading.current?.focus({ preventScroll: true });
+      (host ? questionHeading.current : screenPrompt.current)?.focus({
+        preventScroll: true,
+      });
     }
-  }, [index, state?.phase]);
+  }, [host, index, state?.phase]);
   return (
     <>
       <StudioStage
@@ -1101,7 +1104,9 @@ function ActiveRoom({ code, host }: { code: string; host: boolean }) {
       </div>
       <div className="sr-only" role="status" aria-live="polite">
         {state?.phase === 'question'
-          ? `Question ${index + 1}. ${question?.question}`
+          ? host
+            ? `Question ${index + 1}. ${question?.question}`
+            : `Question ${index + 1}. Read it on the big screen, then lock your answer.`
           : state?.phase === 'closing'
             ? 'Answers locked. Checking results.'
             : showingResult
@@ -1302,9 +1307,15 @@ function ActiveRoom({ code, host }: { code: string; host: boolean }) {
                 </span>
               )}
             </div>
-            <h1 ref={questionHeading} tabIndex={-1}>
-              {question?.question}
-            </h1>
+            {host ? (
+              <h1 ref={questionHeading} tabIndex={-1}>
+                {question?.question}
+              </h1>
+            ) : (
+              <p className="screen-prompt" ref={screenPrompt} tabIndex={-1}>
+                Read the question on the big screen.
+              </p>
+            )}
             {!showingResult && !untimed && (
               <div
                 className="timer-track"
