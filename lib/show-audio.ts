@@ -6,7 +6,7 @@ export const TV_MUSIC = {
 } as const;
 
 const QUESTION_BED_PHASES = new Set(['question', 'closing', 'reveal']);
-const MUSIC_VOLUME_KEY = 'bible-party-music-volume';
+export const MUSIC_VOLUME_KEY = 'bible-party-music-volume';
 
 /** Background-music level from 0 to 1. Missing or invalid values stay at full. */
 export function clampMusicVolume(value: unknown) {

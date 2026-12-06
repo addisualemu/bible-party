@@ -13,6 +13,7 @@ import { motion } from 'motion/react';
 import { EffectsToggle, useShowEffects } from '@/components/show-settings';
 import { StudioStage } from '@/components/studio-stage';
 import {
+  MUSIC_VOLUME_KEY,
   loadMusicVolume,
   playShowCue,
   saveMusicVolume,
@@ -1134,11 +1135,22 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
   const voiceUrl = state?.phase === 'question' ? state.question?.voiceUrl : undefined;
   const musicBed = display ? tvMusicBed(state?.phase) : null;
   useLayoutEffect(() => {
-    if (!display) return;
+    if (!display && !controls) return;
     const saved = loadMusicVolume();
     musicVolumeRef.current = saved;
     setMusicVolume(saved);
     if (bedRef.current) bedRef.current.volume = saved;
+  }, [display, controls]);
+  useEffect(() => {
+    if (!display) return;
+    const applySaved = (event: StorageEvent) => {
+      if (event.key !== MUSIC_VOLUME_KEY) return;
+      const saved = loadMusicVolume();
+      musicVolumeRef.current = saved;
+      if (bedRef.current) bedRef.current.volume = saved;
+    };
+    window.addEventListener('storage', applySaved);
+    return () => window.removeEventListener('storage', applySaved);
   }, [display]);
   useEffect(() => {
     if (!musicBed) return;
@@ -1408,7 +1420,7 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
           <span className="room-pill">
             ROOM {code.slice(0, 3)} {code.slice(3)}
           </span>
-          {display && (
+          {controls && (
             <label className="music-level">
               {musicVolume === 0 ? (
                 <VolumeX size={18} />
@@ -1429,7 +1441,6 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
                   );
                   musicVolumeRef.current = next;
                   setMusicVolume(next);
-                  if (bedRef.current) bedRef.current.volume = next;
                 }}
               />
               <span className="music-level-value">
