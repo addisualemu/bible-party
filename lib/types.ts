@@ -7,6 +7,7 @@ export type Question = {
   difficulty: Exclude<Difficulty, 'mixed'>;
   question: string;
   options: string[];
+  voiceUrl?: string;
   correctIndex: number;
   reference: string;
   explanation: string;
@@ -45,7 +46,7 @@ export type GameState = {
   durationMs: number;
   question?: Pick<
     Question,
-    'id' | 'category' | 'difficulty' | 'question' | 'options'
+    'id' | 'category' | 'difficulty' | 'question' | 'options' | 'voiceUrl'
   >;
 };
 export type RoomView = {

@@ -67,6 +67,13 @@ test('deck filters and caps to available unique questions while preserving corre
     );
   }
 });
+test('a narrated round preserves the spoken choices and correct answer', () => {
+  const q = { ...QUESTIONS[0], voiceUrl: 'https://example.test/question.wav' };
+  const [round] = selectDeck([q], { category: 'All Scripture', difficulty: 'mixed', rounds: 1 }, () => 0);
+  assert.deepEqual(round.options, q.options);
+  assert.equal(round.correctIndex, q.correctIndex);
+  assert.equal(round.voiceUrl, q.voiceUrl);
+});
 test('speed bonus uses authoritative time; early, late, wrong and absent answers earn zero', () => {
   const q = QUESTIONS[0];
   const start = 100000;

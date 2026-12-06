@@ -1,10 +1,23 @@
 'use client';
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { motion } from 'motion/react';
 import { EffectsToggle, useShowEffects } from '@/components/show-settings';
 import { StudioStage } from '@/components/studio-stage';
-import { playShowCue } from '@/lib/show-audio';
+import {
+  loadMusicVolume,
+  playShowCue,
+  saveMusicVolume,
+  tvMusicBed,
+} from '@/lib/show-audio';
 import { FinaleBurst } from '@/components/finale-burst';
 import { CATEGORIES, DIFFICULTIES } from '@/lib/question-catalog';
 import { loadCategories, loadQuestionBank } from '@/lib/question-bank';
@@ -1071,12 +1084,17 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
     choice: number;
     status: 'pending' | 'confirmed';
   } | null>(null);
-  const [sound, setSound] = useState(false);
+  const [soundOn, setSoundOn] = useState(true);
+  const sound = controls && soundOn;
+  const [needsSoundTap, setNeedsSoundTap] = useState(false);
+  const [musicVolume, setMusicVolume] = useState(1);
+  const musicVolumeRef = useRef(1);
   const { effects } = useShowEffects();
   const reducedMotion = !effects;
   const questionHeading = useRef<HTMLHeadingElement>(null);
   const screenPrompt = useRef<HTMLParagraphElement>(null);
   const audioRef = useRef<AudioContext | null>(null);
+  const bedRef = useRef<HTMLAudioElement | null>(null);
   const autoRef = useRef('');
   const revealLock = useRef(false);
   const state = room.state;
@@ -1113,6 +1131,80 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
               100,
           ),
         );
+  const voiceUrl = state?.phase === 'question' ? state.question?.voiceUrl : undefined;
+  const musicBed = display ? tvMusicBed(state?.phase) : null;
+  useLayoutEffect(() => {
+    if (!display) return;
+    const saved = loadMusicVolume();
+    musicVolumeRef.current = saved;
+    setMusicVolume(saved);
+    if (bedRef.current) bedRef.current.volume = saved;
+  }, [display]);
+  useEffect(() => {
+    if (!musicBed) return;
+    const audio = bedRef.current ?? new Audio();
+    bedRef.current = audio;
+    audio.loop = true;
+    audio.volume = musicVolumeRef.current;
+    const next = new URL(musicBed, window.location.origin).href;
+    if (audio.src !== next) audio.src = musicBed;
+    let cancelled = false;
+    void audio.play().then(
+      () => {
+        if (!cancelled) setNeedsSoundTap(false);
+      },
+      () => {
+        if (!cancelled) setNeedsSoundTap(true);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [musicBed]);
+  useEffect(() => {
+    if (!needsSoundTap) return;
+    let cancelled = false;
+    const start = () => {
+      const audio = bedRef.current;
+      if (!audio) return;
+      void audio.play().then(
+        () => {
+          if (!cancelled) setNeedsSoundTap(false);
+        },
+        () => {
+          if (!cancelled) setNeedsSoundTap(true);
+        },
+      );
+    };
+    window.addEventListener('pointerdown', start);
+    window.addEventListener('keydown', start);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('pointerdown', start);
+      window.removeEventListener('keydown', start);
+    };
+  }, [needsSoundTap]);
+  useEffect(
+    () => () => {
+      const audio = bedRef.current;
+      bedRef.current = null;
+      if (!audio) return;
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+    },
+    [],
+  );
+  useEffect(() => {
+    if (!sound || !voiceUrl) return;
+    const audio = new Audio(voiceUrl);
+    void audio.play().catch(() => { /* Sound is optional. */ });
+    return () => {
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+    };
+  }, [code, index, sound, voiceUrl]);
   const playTone = useCallback(
     (win = true) => {
       if (!sound) return;
@@ -1265,6 +1357,11 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
   }
   return (
     <>
+      {needsSoundTap && (
+        <button type="button" className="tv-sound-prompt">
+          <Volume2 size={28} /> Tap for sound
+        </button>
+      )}
       <StudioStage
         mood={
           state?.phase === 'closing' ? 'question' : (state?.phase ?? 'lobby')
@@ -1311,6 +1408,35 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
           <span className="room-pill">
             ROOM {code.slice(0, 3)} {code.slice(3)}
           </span>
+          {display && (
+            <label className="music-level">
+              {musicVolume === 0 ? (
+                <VolumeX size={18} />
+              ) : (
+                <Volume2 size={18} />
+              )}
+              <span>Music</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={Math.round(musicVolume * 100)}
+                aria-label="Background music volume"
+                onChange={(event) => {
+                  const next = saveMusicVolume(
+                    Number(event.target.value) / 100,
+                  );
+                  musicVolumeRef.current = next;
+                  setMusicVolume(next);
+                  if (bedRef.current) bedRef.current.volume = next;
+                }}
+              />
+              <span className="music-level-value">
+                {Math.round(musicVolume * 100)}
+              </span>
+            </label>
+          )}
           {controls && (
             <button
               className="quiet-button"
@@ -1329,7 +1455,7 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
               <Maximize2 size={20} />
             </button>
           )}
-          {!display && (
+          {controls && (
             <button
               className={`sound-button ${sound ? 'enabled' : ''}`}
               onClick={() => {
@@ -1343,7 +1469,7 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
                     void audioRef.current.resume();
                   } catch {}
                 }
-                setSound(!sound);
+                setSoundOn((on) => !on);
               }}
               aria-pressed={sound}
               aria-label={sound ? 'Turn sound off' : 'Turn sound on'}

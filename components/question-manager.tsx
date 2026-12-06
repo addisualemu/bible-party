@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
+import { getFunctions, httpsCallable } from 'firebase/functions';
+import { voiceSource, type QuestionVoice } from '@/lib/question-voice';
 import { onValue, ref } from 'firebase/database';
 import {
   ArrowLeft,
@@ -13,6 +15,7 @@ import {
   Download,
   FileJson,
   LibraryBig,
+  Mic,
   LoaderCircle,
   LogOut,
   Pencil,
@@ -82,7 +85,10 @@ import {
 
 function managerError(error: unknown) {
   const code = (error as { code?: string })?.code ?? '';
-  if (error instanceof Error && error.message === 'That password is not correct.')
+  if (
+    error instanceof Error &&
+    error.message === 'That password is not correct.'
+  )
     return error.message;
   if (code.includes('operation-not-allowed'))
     return 'Password sign-in is not enabled for this project yet.';
@@ -185,6 +191,11 @@ export default function QuestionManager() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [voices, setVoices] = useState<Record<string, QuestionVoice> | null>(
+    null,
+  );
+  const [voiceStatusError, setVoiceStatusError] = useState('');
+  const [voiceProgress, setVoiceProgress] = useState('');
   const [password, setPassword] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [search, setSearch] = useState('');
@@ -231,6 +242,8 @@ export default function QuestionManager() {
       setUser(current);
       setAllowed(false);
       setCatalog(null);
+      setVoices(null);
+      setVoiceStatusError('');
       setError('');
       setAuthReady(false);
       setConnected(false);
@@ -257,6 +270,20 @@ export default function QuestionManager() {
   useEffect(() => {
     if (!allowed) return;
     const { db } = managerServices();
+    const stopVoices = onValue(
+      ref(db, 'bibleParty/questionVoices'),
+      (snapshot) => {
+        setVoices(snapshot.val() ?? {});
+      },
+      (error) => {
+        setVoices(null);
+        setVoiceStatusError(
+          /permission.denied/i.test(error.message)
+            ? 'Firebase denied access to voice recordings. Deploy the Realtime Database rules and refresh this page.'
+            : 'Could not load voice recordings. Refresh this page to retry.',
+        );
+      },
+    );
     const stopBank = onValue(
       ref(db, CATALOG_PATH),
       (snapshot) => {
@@ -269,7 +296,10 @@ export default function QuestionManager() {
     const stopCategories = onValue(
       ref(db, CATEGORIES_PATH),
       (snapshot) => {
-        const records = (snapshot.val() ?? {}) as Record<string, CategoryRecord>;
+        const records = (snapshot.val() ?? {}) as Record<
+          string,
+          CategoryRecord
+        >;
         setKnownCategories(
           listCategories([...CATEGORIES, ...Object.keys(records)]),
         );
@@ -280,6 +310,7 @@ export default function QuestionManager() {
       setConnected(s.val() === true),
     );
     return () => {
+      stopVoices();
       stopBank();
       stopCategories();
       stopConnection();
@@ -322,6 +353,42 @@ export default function QuestionManager() {
   const visible = filtered.slice((currentPage - 1) * 20, currentPage * 20);
   const activeCount = questions.filter((q) => q.enabled).length;
   const disabled = busy || !connected || !catalog;
+  const missingVoices = filtered.filter(
+    (q) => q.enabled && voices?.[q.id]?.source !== voiceSource(q),
+  );
+  async function generateVoices(batch: CatalogQuestion[]) {
+    if (!user || !voices || busy || !batch.length) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    const generate = httpsCallable<{ id: string }, { skipped: boolean }>(
+      getFunctions(managerServices().auth.app),
+      'generateQuestionVoice',
+      { timeout: 125000 },
+    );
+    let ready = 0;
+    let current = '';
+    try {
+      for (const [i, q] of batch.entries()) {
+        current = q.id;
+        setVoiceProgress('Recording ' + (i + 1) + ' of ' + batch.length);
+        const result = await generate({ id: q.id });
+        if (!result.data.skipped) ready++;
+      }
+      setNotice('Audio ready for ' + ready + ' questions.');
+    } catch (e) {
+      setError(
+        'Stopped at ' +
+          current +
+          '. ' +
+          managerError(e) +
+          ' Retry to continue with missing recordings.',
+      );
+    } finally {
+      setVoiceProgress('');
+      setBusy(false);
+    }
+  }
   async function login(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
@@ -523,6 +590,20 @@ export default function QuestionManager() {
             <div className="manager-heading-actions">
               <button
                 className="secondary-button"
+                onClick={() => void generateVoices(missingVoices)}
+                disabled={disabled || !voices || !missingVoices.length}
+              >
+                {voiceProgress ||
+                  (!voices
+                    ? voiceStatusError
+                      ? 'Voice status unavailable'
+                      : 'Loading voice status…'
+                    : missingVoices.length
+                      ? 'Generate missing voices (' + missingVoices.length + ')'
+                      : 'No missing voices')}
+              </button>
+              <button
+                className="secondary-button"
                 onClick={() => setImportOpen(true)}
                 disabled={disabled}
               >
@@ -569,6 +650,7 @@ export default function QuestionManager() {
             </div>
           </div>
           {error && <Notice error>{error}</Notice>}
+          {voiceStatusError && <Notice error>{voiceStatusError}</Notice>}
           {notice && (
             <Notice>
               <CheckCircle2 size={18} /> {notice}
@@ -750,6 +832,18 @@ export default function QuestionManager() {
                       </TableCell>
                       <TableCell>
                         <div className="row-actions">
+                          {q.enabled &&
+                            voices &&
+                            voices[q.id]?.source !== voiceSource(q) && (
+                              <button
+                                title="Generate voice"
+                                aria-label={'Generate voice for ' + q.id}
+                                disabled={disabled}
+                                onClick={() => void generateVoices([q])}
+                              >
+                                <Mic size={17} />
+                              </button>
+                            )}
                           <button
                             aria-label={`Edit ${q.id}`}
                             onClick={() => openEditor(q)}

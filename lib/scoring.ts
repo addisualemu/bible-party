@@ -16,6 +16,7 @@ export function selectDeck(
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
   return pool.slice(0, settings.rounds).map((q) => {
+    if (q.voiceUrl) return q;
     const choices = q.options.map((text, index) => ({ text, index }));
     for (let i = choices.length - 1; i > 0; i--) {
       const j = Math.floor(random() * (i + 1));

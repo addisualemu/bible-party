@@ -13,7 +13,7 @@
     "lint": "oxlint",
     "format": "oxfmt",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/scoring.test.mjs tests/question-catalog.test.mjs",
+    "test": "node --test tests/scoring.test.mjs tests/question-catalog.test.mjs tests/question-voice.test.mjs tests/show-audio.test.mjs",
     "test:rules": "node --test tests/database.test.mjs",
     "test:live": "node --experimental-strip-types scripts/live-smoke.mjs",
     "deploy": "npm run build && npx firebase deploy --only hosting",

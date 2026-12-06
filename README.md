@@ -14,7 +14,7 @@ Keep the host page open. Refreshing the same tab resumes its room. Anonymous ide
 
 ## Question manager
 
-Open **Question manager** from the home page or go to `#questions`. Enter the manager password (`bibleparty`). Manager sign-in is separate from the anonymous identity used for gameplay.
+Open **Question manager** from the home page or go to `#questions`. Enter your configured manager password. Manager sign-in is separate from the anonymous identity used for gameplay.
 
 - Search by question, answer, ID, or passage; filter by collection, difficulty, and active/paused status.
 - Create and edit four-choice questions, select the correct answer, and add a passage and explanation. Pause a question to exclude it from new games, or delete it after confirmation.
@@ -25,16 +25,27 @@ Each question has `id`, `category`, `difficulty`, `question`, `options` (four st
 
 The bank lives at `/bibleParty/questionBank`. New rooms copy the active bank into their private deck, so later edits never change a running game. A missing bank falls back to bundled questions; an intentionally empty bank stays empty.
 
-Initial setup uses the current Firebase CLI login:
+Initial setup uses the current Firebase CLI login. Set the BIBLE_PARTY_MANAGER_PASSWORD environment variable to your private password before running setup.
 
 ```sh
 node scripts/setup-question-manager.mjs --email approved-manager@example.com
 npx firebase deploy --only database --project notification-4194f
 ```
 
-The question manager signs in as `manager@example.com` with the static password `bibleparty`. Email/password authentication must be enabled. Database rules allow only that password account to edit the bank. Anonymous hosts can read the shared bank but cannot edit it. Catalog saves use revision checks to prevent silently overwriting simultaneous edits.
+The question manager signs in as `manager@example.com` with the configured password. Email/password authentication must be enabled. Database rules allow only that password account to edit the bank. Anonymous hosts can read the shared bank but cannot edit it. Catalog saves use revision checks to prevent silently overwriting simultaneous edits.
 
 `node scripts/setup-question-manager.mjs --emulator` initializes only the local emulator's `notification-4194f` namespace. The question manager itself always uses the live project, including on `?emulator=1`.
+
+## Question narration
+
+1. For an existing installation, rotate the previously bundled manager password using the setup command above before enabling voice generation.
+2. Enable the default Firebase Storage bucket and billing for Cloud Functions. Run `npm install --prefix functions` and `npx firebase functions:secrets:set GEMINI_API_KEY`. Supply a Gemini API key with access to Gemini Flash-Lite TTS.
+3. Run `npm run build`, then `npx firebase deploy --only "functions:bible-party-voice,database,hosting"`. The function uses the default project's database and Storage bucket. Its runtime service account needs read/write access to both.
+4. In Question manager, use the microphone on one active question or **Generate missing voices** for all active questions that match your current filters. The button displays the number of recordings needed across all result pages. Keep the page open during bulk generation. Completed recordings survive retries. Editing the question or any choice makes it eligible for a new recording.
+
+If the browser reports a CORS preflight error, deploy the callable with `npx firebase deploy --only functions:bible-party-voice --project notification-4194f`. The callable accepts browser preflight and checks the Firebase manager account before generating audio.
+
+Recorded questions use the shuffled choice order from their recording. Other questions shuffle each time a room builds its deck. The host plays narration automatically. Players can enable it with **Sound on**. The separate big screen stays silent to avoid echo. Muting or leaving a question stops its recording. A missing recording or a browser that blocks playback leaves the round silent.
 
 ## Develop
 

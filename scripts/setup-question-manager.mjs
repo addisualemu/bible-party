@@ -118,7 +118,9 @@ if (email) {
   console.log('Approved manager email configured.');
 } else console.log('Manager access awaits an approved email.');
 const managerEmail = 'manager@example.com';
-const managerPassword = 'bibleparty';
+const managerPassword = emulator ? 'bibleparty' : process.env.BIBLE_PARTY_MANAGER_PASSWORD;
+if (!managerPassword || (!emulator && managerPassword === 'bibleparty'))
+  throw new Error('Set BIBLE_PARTY_MANAGER_PASSWORD to a private manager password.');
 if (!emulator) {
   const authClient = new Client({
     urlPrefix: 'https://identitytoolkit.googleapis.com',

@@ -1,5 +1,47 @@
 export type ShowCue = 'reveal' | 'miss' | 'tick' | 'finale' | 'lock';
 
+export const TV_MUSIC = {
+  question: '/voices/loop_question.mp3',
+  menu: '/voices/upbeat_menu.mp3',
+} as const;
+
+const QUESTION_BED_PHASES = new Set(['question', 'closing', 'reveal']);
+const MUSIC_VOLUME_KEY = 'bible-party-music-volume';
+
+/** Background-music level from 0 to 1. Missing or invalid values stay at full. */
+export function clampMusicVolume(value: unknown) {
+  const numeric = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(numeric)) return 1;
+  return Math.round(Math.min(1, Math.max(0, numeric)) * 100) / 100;
+}
+
+export function loadMusicVolume() {
+  try {
+    const raw = localStorage.getItem(MUSIC_VOLUME_KEY);
+    if (raw == null || raw === '') return 1;
+    return clampMusicVolume(raw);
+  } catch {
+    return 1;
+  }
+}
+
+export function saveMusicVolume(volume: number) {
+  const next = clampMusicVolume(volume);
+  try {
+    localStorage.setItem(MUSIC_VOLUME_KEY, String(next));
+  } catch {
+    /* Storage can be unavailable in private browsing. */
+  }
+  return next;
+}
+
+/** Looping bed for the big screen. The question bed lasts through the reveal. */
+export function tvMusicBed(phase: string | undefined) {
+  return phase && QUESTION_BED_PHASES.has(phase)
+    ? TV_MUSIC.question
+    : TV_MUSIC.menu;
+}
+
 /** Short original synth cues; audio starts only after the sound toggle is used. */
 export function playShowCue(ctx: AudioContext, cue: ShowCue) {
   if (ctx.state === 'closed') return;

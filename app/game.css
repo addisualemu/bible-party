@@ -227,6 +227,48 @@
   font-size: 14px;
   line-height: 1.5;
 }
+.music-level {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid #415576;
+  border-radius: 10px;
+  background: #172943;
+  color: #bfcee6;
+  font-size: 14px;
+}
+.music-level input {
+  width: 110px;
+  accent-color: #ffd17d;
+  cursor: pointer;
+}
+.music-level-value {
+  min-width: 2ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.tv-sound-prompt {
+  position: fixed;
+  z-index: 30;
+  left: 50%;
+  bottom: 32px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 16px 28px;
+  border: 1px solid #b9925380;
+  border-radius: 999px;
+  background: #172943;
+  color: #ffd17d;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  box-shadow: 0 12px 40px #00000066;
+}
 .room-error {
   width: min(1100px, 100%);
   padding: 0 24px;
@@ -2263,6 +2305,19 @@
 .display-shell a,
 .display-shell button {
   pointer-events: none;
+}
+.display-shell .tv-sound-prompt,
+.display-shell .music-level,
+.display-shell .music-level input {
+  pointer-events: auto;
+}
+.display-shell .music-level {
+  font-size: clamp(16px, 1.6vw, 22px);
+  padding: 10px 16px;
+}
+.display-shell .music-level input {
+  width: clamp(120px, 14vw, 220px);
+  height: 28px;
 }
 .display-shell .game-topbar .brand,
 .display-shell .broadcast-label,

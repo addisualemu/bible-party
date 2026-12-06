@@ -78,6 +78,9 @@
               },
               "$other": {
                 ".validate": false
+              },
+              "voiceUrl": {
+                ".validate": "newData.isString() && newData.val().beginsWith('https://firebasestorage.googleapis.com/v0/b/') && newData.val().length <= 1024"
               }
             },
             "$other": {
@@ -159,6 +162,9 @@
                 },
                 "explanation": {
                   ".validate": "newData.isString() && newData.val().length <= 600"
+                },
+                "voiceUrl": {
+                  ".validate": "newData.isString() && newData.val().beginsWith('https://firebasestorage.googleapis.com/v0/b/') && newData.val().length <= 1024"
                 }
               }
             },
@@ -233,6 +239,10 @@
             ".validate": false
           }
         }
+      },
+      "questionVoices": {
+        ".read": "auth != null",
+        ".write": false
       },
       "managerAccess": {
         ".read": "auth != null && auth.token.firebase.sign_in_provider === 'password' && auth.token.email === 'manager@example.com'",

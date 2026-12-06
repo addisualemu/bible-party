@@ -237,13 +237,13 @@ export async function startNext(code: string) {
       current ??= old; // The SDK may initially invoke a transaction with an empty local cache.
       if (current.index !== old.index || current.phase !== old.phase) return;
       if (index >= deck.length) return { ...current, phase: 'finished' };
-      const { id, category, difficulty, question, options } = deck[index];
+      const { id, category, difficulty, question, options, voiceUrl } = deck[index];
       return {
         phase: 'question',
         index,
         durationMs: old.durationMs,
         startedAt: serverTimestamp(),
-        question: { id, category, difficulty, question, options },
+        question: { id, category, difficulty, question, options, ...(voiceUrl && { voiceUrl }) },
       };
     },
     { applyLocally: false },

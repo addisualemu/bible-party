@@ -1,7 +1,6 @@
 import { getApp, getApps, initializeApp } from 'firebase/app';
 import {
   browserLocalPersistence,
-  createUserWithEmailAndPassword,
   getAuth,
   initializeAuth,
   signInWithEmailAndPassword,
@@ -29,7 +28,6 @@ import {
 export const CATALOG_PATH = 'bibleParty/questionBank';
 export const CATEGORIES_PATH = 'bibleParty/categories';
 export const MANAGER_EMAIL = 'manager@example.com';
-export const MANAGER_PASSWORD = 'bibleparty';
 export function managerServices() {
   const name = 'bible-party-manager';
   const exists = getApps().some((app) => app.name === name);
@@ -41,31 +39,8 @@ export function managerServices() {
   return { auth, db };
 }
 export async function signInManager(password: string) {
-  if (password !== MANAGER_PASSWORD)
-    throw new Error('That password is not correct.');
   const { auth } = managerServices();
-  try {
-    await signInWithEmailAndPassword(auth, MANAGER_EMAIL, MANAGER_PASSWORD);
-  } catch (error) {
-    const code = (error as { code?: string }).code ?? '';
-    if (
-      code !== 'auth/user-not-found' &&
-      code !== 'auth/invalid-credential' &&
-      code !== 'auth/invalid-login-credentials'
-    )
-      throw error;
-    try {
-      await createUserWithEmailAndPassword(
-        auth,
-        MANAGER_EMAIL,
-        MANAGER_PASSWORD,
-      );
-    } catch (createError) {
-      const createCode = (createError as { code?: string }).code ?? '';
-      if (createCode === 'auth/email-already-in-use') throw error;
-      throw createError;
-    }
-  }
+  await signInWithEmailAndPassword(auth, MANAGER_EMAIL, password);
 }
 export const signOutManager = () => signOut(managerServices().auth);
 export async function verifyManager() {

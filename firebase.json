@@ -1,5 +1,6 @@
 {
   "database": { "rules": "database.rules.json" },
+  "functions": { "source": "functions", "codebase": "bible-party-voice" },
   "hosting": {
     "site": "notification-4194f",
     "public": "dist/client",
