@@ -5,7 +5,7 @@ export const TV_MUSIC = {
   menu: '/voices/upbeat_menu.mp3',
 } as const;
 
-const QUESTION_BED_PHASES = new Set(['question', 'closing', 'reveal']);
+const QUESTION_BED_PHASES = new Set(['reading', 'question', 'closing', 'reveal']);
 export const MUSIC_VOLUME_KEY = 'bible-party-music-volume';
 
 /** Background-music level from 0 to 1. Missing or invalid values stay at full. */

@@ -17,6 +17,8 @@ export type Settings = {
   difficulty: Difficulty;
   rounds: number;
   seconds: number;
+  revealLeaderboard?: boolean;
+  revealContestants?: boolean;
 };
 export type Meta = {
   hostUid: string;
@@ -40,7 +42,7 @@ export type RoundResult = {
   points: Record<string, Points>;
 };
 export type GameState = {
-  phase: 'lobby' | 'question' | 'closing' | 'reveal' | 'finished' | 'closed';
+  phase: 'lobby' | 'reading' | 'question' | 'closing' | 'reveal' | 'finished' | 'closed';
   index: number;
   startedAt: number;
   durationMs: number;
@@ -55,6 +57,7 @@ export type RoomView = {
   players: Record<string, Player>;
   results: Record<string, RoundResult>;
   answers: Record<string, Answer>;
+  answersIndex?: number;
   ownAnswers: Record<string, Answer>;
   presence: Record<string, { online: boolean; lastSeen: number }>;
 };
@@ -237,6 +240,8 @@ export const DEFAULT_SETTINGS: Settings = {
   difficulty: 'mixed',
   rounds: 10,
   seconds: 20,
+  revealLeaderboard: true,
+  revealContestants: false,
 };
 export const EMPTY_ROOM: RoomView = {
   meta: null,

@@ -70,6 +70,7 @@ import {
   watchRoom,
   watchConnection,
   startNext,
+  openAnswerWindow,
   submitAnswer,
   revealRound,
   closeRoom,
@@ -134,7 +135,7 @@ function openDisplay(code: string) {
   );
   popup?.focus();
   if (!popup) localStorage.removeItem(DISPLAY_SESSION);
-  return !!popup;
+  return popup;
 }
 function ErrorMessage({ message }: { message: string }) {
   return message ? (
@@ -192,6 +193,7 @@ function nearestChoice(value: number, choices: number[]) {
 }
 function formSettings(settings: Settings): Settings {
   return {
+    ...DEFAULT_SETTINGS,
     ...settings,
     rounds: nearestChoice(settings.rounds, ROUND_CHOICES),
     seconds: nearestChoice(settings.seconds, SECOND_CHOICES),
@@ -368,6 +370,15 @@ function HostSetup({ code }: { code?: string }) {
             }
           />
         </div>
+        <fieldset className="reveal-settings">
+          <legend>On the TV during answer discussion</legend>
+          <label><input type="checkbox" checked={settings.revealLeaderboard}
+            onChange={(event) => setSettings({ ...settings, revealLeaderboard: event.target.checked })} />
+            Show the leaderboard</label>
+          <label><input type="checkbox" checked={settings.revealContestants}
+            onChange={(event) => setSettings({ ...settings, revealContestants: event.target.checked })} />
+            Show who answered correctly, incorrectly, or skipped</label>
+        </fieldset>
         <div className="setup-note">
           <Sparkles size={19} />
           <span>
@@ -713,6 +724,38 @@ const Scoreboard = memo(function Scoreboard({
   );
 });
 
+function ContestantResults({ room, index }: { room: RoomView; index: number }) {
+  const players = Object.entries(room.players);
+  const points = room.results[`q${index}`]?.points;
+  const pageSize = 6;
+  const pages = Math.ceil(players.length / pageSize);
+  const [page, setPage] = useState(0);
+  useEffect(() => {
+    if (pages < 2) return;
+    const timer = window.setInterval(() => setPage((current) => (current + 1) % pages), 8000);
+    return () => window.clearInterval(timer);
+  }, [pages]);
+  return (
+    <section className="contestant-results">
+      <div className="section-heading">
+        <h2>This question</h2>
+        {pages > 1 && <span>{page + 1} / {pages}</span>}
+      </div>
+      <ul>
+        {players.slice(page * pageSize, (page + 1) * pageSize).map(([id, player]) => {
+          const outcome = points?.[id]?.correct ? 'Correct' : room.answers[id] ? 'Incorrect' : 'No answer';
+          return (
+            <li key={id}>
+              <strong>{player.name}</strong>
+              <span data-outcome={outcome}>{outcome}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 function Lobby({
   room,
   code,
@@ -734,6 +777,7 @@ function Lobby({
   const [copyError, setCopyError] = useState('');
   const player = room.players[uid];
   const players = Object.entries(room.players);
+  if (role === 'display') players.sort(([, a], [, b]) => b.joinedAt - a.joinedAt);
   const link = `${location.origin}${location.pathname}${location.search}#join/${code}`;
   async function copy() {
     try {
@@ -792,7 +836,7 @@ function Lobby({
         <h1>
           Who’s ready for <em>showtime?</em>
         </h1>
-        <p>Scan the code. Take your place. The spotlight is waiting.</p>
+        <p>{role === 'display' ? 'Scan to join, or enter the room code on your phone.' : 'Scan the code. Take your place. The spotlight is waiting.'}</p>
       </div>
       <div className="lobby-grid">
         <section className="join-invite">
@@ -800,7 +844,7 @@ function Lobby({
             <QRCodeSVG
               value={link}
               size={224}
-              marginSize={2}
+              marginSize={4}
               fgColor="#0b1530"
               title="Scan to join this Bible Party room"
             />
@@ -812,6 +856,9 @@ function Lobby({
               <span> </span>
               {code.slice(3)}
             </div>
+            {role === 'display' && (
+              <p className="tv-join-address">{location.host}{location.pathname.replace(/\/$/, '')}</p>
+            )}
             {role === 'host' && (
               <>
                 <button className="copy-button" onClick={copy}>
@@ -1004,13 +1051,15 @@ function Finale({
         <h1>
           {broadcast
             ? tied.length > 1
-              ? 'Shared glory!'
+              ? role === 'display' ? `${tied.length}-way tie for first!` : 'Shared glory!'
               : `${winner?.name ?? 'Everyone'} takes the crown!`
             : copy.title}
         </h1>
         <p>
           {broadcast
-            ? 'Give it up for your Bible Party champions.'
+            ? role === 'display' && tied.length > 1
+              ? `${winner.score.toLocaleString()} points each`
+              : 'Give it up for your Bible Party champions.'
             : tone === 'champion'
               ? `The cup is yours. You finished #1 with ${me?.score.toLocaleString() ?? 0} points.`
               : `You finished #${me?.rank ?? '—'} with ${me?.score.toLocaleString() ?? 0} points.`}
@@ -1046,7 +1095,9 @@ function Finale({
           ))}
         </div>
       )}
-      <Scoreboard room={room} uid={broadcast ? '' : uid} broadcast={broadcast} />
+      {(role !== 'display' || ranked.length > 3) && (
+        <Scoreboard room={room} uid={broadcast ? '' : uid} broadcast={broadcast} />
+      )}
       {role !== 'display' && (
         <div className="finale-actions">
           {role === 'host' ? (
@@ -1096,6 +1147,8 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
   const screenPrompt = useRef<HTMLParagraphElement>(null);
   const audioRef = useRef<AudioContext | null>(null);
   const bedRef = useRef<HTMLAudioElement | null>(null);
+  const narrating = useRef(false);
+  const displayWindow = useRef<Window | null>(null);
   const autoRef = useRef('');
   const revealLock = useRef(false);
   const state = room.state;
@@ -1105,6 +1158,9 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
     if (state?.phase !== 'finished') setReturned(false);
   }
   const result = room.results[`q${index}`];
+  const revealLeaderboard = room.meta?.settings.revealLeaderboard ?? DEFAULT_SETTINGS.revealLeaderboard;
+  const revealContestants = room.meta?.settings.revealContestants ?? DEFAULT_SETTINGS.revealContestants;
+  const hasDiscussionPanel = display && (revealLeaderboard || revealContestants);
   const mine = result?.points?.[uid];
   const own = room.ownAnswers[`q${index}`];
   const ranked = useMemo(
@@ -1132,7 +1188,12 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
               100,
           ),
         );
-  const voiceUrl = state?.phase === 'question' ? state.question?.voiceUrl : undefined;
+  const reading = state?.phase === 'reading';
+  const readingStart = reading ? state.startedAt : undefined;
+  const voiceUrl = reading || (untimed && state?.phase === 'question') ? state?.question?.voiceUrl : undefined;
+  function nextRound() {
+    return startNext(code, sound || !!(displayWindow.current && !displayWindow.current.closed));
+  }
   const musicBed = display ? tvMusicBed(state?.phase) : null;
   useLayoutEffect(() => {
     if (!display && !controls) return;
@@ -1147,7 +1208,7 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
       if (event.key !== MUSIC_VOLUME_KEY) return;
       const saved = loadMusicVolume();
       musicVolumeRef.current = saved;
-      if (bedRef.current) bedRef.current.volume = saved;
+      if (bedRef.current) bedRef.current.volume = saved * (narrating.current ? 0.2 : 1);
     };
     window.addEventListener('storage', applySaved);
     return () => window.removeEventListener('storage', applySaved);
@@ -1208,15 +1269,44 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
     [],
   );
   useEffect(() => {
-    if (!sound || !voiceUrl) return;
+    if (!voiceUrl || (!display && (!sound || (displayWindow.current && !displayWindow.current.closed)))) return;
     const audio = new Audio(voiceUrl);
-    void audio.play().catch(() => { /* Sound is optional. */ });
+    let active = true;
+    const setNarration = (playing: boolean) => {
+      narrating.current = playing;
+      if (bedRef.current) bedRef.current.volume = musicVolumeRef.current * (playing ? 0.2 : 1);
+    };
+    audio.onplaying = () => setNarration(true);
+    const finish = () => {
+      setNarration(false);
+      if (active && readingStart !== undefined) {
+        void openAnswerWindow(code, index, readingStart).catch((error) => setError(friendlyError(error)));
+      }
+    };
+    audio.onended = audio.onerror = finish;
+    audio.onwaiting = () => setNarration(false);
+    const play = () => {
+      window.removeEventListener('pointerdown', play);
+      window.removeEventListener('keydown', play);
+      void audio.play().catch((error: DOMException) => {
+        if (active && error.name === 'NotAllowedError') {
+          if (display) setNeedsSoundTap(true);
+          window.addEventListener('pointerdown', play, { once: true });
+          window.addEventListener('keydown', play, { once: true });
+        } else if (active) finish();
+      });
+    };
+    play();
     return () => {
+      active = false;
+      setNarration(false);
+      window.removeEventListener('pointerdown', play);
+      window.removeEventListener('keydown', play);
       audio.pause();
       audio.removeAttribute('src');
       audio.load();
     };
-  }, [code, index, sound, voiceUrl]);
+  }, [code, index, sound, display, voiceUrl, readingStart, setError]);
   const playTone = useCallback(
     (win = true) => {
       if (!sound) return;
@@ -1346,6 +1436,9 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
     }
   }
   const question = state?.question;
+  const longBoard = display && question && (
+    question.question.length > 150 || question.options.some((option) => option.length > 55)
+  );
   const showingResult = state?.phase === 'reveal';
   const pending =
     submission?.index === index && submission.status === 'pending';
@@ -1362,7 +1455,8 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
     }
   }, [broadcast, index, state?.phase]);
   function showDisplay() {
-    if (!openDisplay(code))
+    displayWindow.current = openDisplay(code);
+    if (!displayWindow.current)
       setError(
         'Allow pop-ups to open the big screen, or open this show in another window on this computer.',
       );
@@ -1376,7 +1470,7 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
       )}
       <StudioStage
         mood={
-          state?.phase === 'closing' ? 'question' : (state?.phase ?? 'lobby')
+          state?.phase === 'reading' || state?.phase === 'closing' ? 'question' : (state?.phase ?? 'lobby')
         }
         urgent={state?.phase === 'question' && remaining <= 5}
         celebrate={broadcast || (me?.rank ?? 99) <= 4}
@@ -1560,7 +1654,7 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
           busy={busy || !connected}
           onStart={() => {
             playTone();
-            void action(() => startNext(code));
+            void action(nextRound);
           }}
           onOpenDisplay={showDisplay}
         />
@@ -1583,6 +1677,8 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
       ) : (
         <main
           className={`round-main ${role === 'player' ? 'phone-round' : 'tv-round'}${display ? ' display-round' : ''} ${showingResult ? 'round-revealed' : ''}`}
+          data-long-board={longBoard || undefined}
+          data-discussion={hasDiscussionPanel || undefined}
         >
           <div className="round-stage">
             <div className="round-status">
@@ -1590,7 +1686,7 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
                 QUESTION <b>{index + 1}</b>
                 <span>/ {room.meta?.settings.rounds}</span>
               </span>
-              {broadcast ? (
+              {broadcast ? !hasDiscussionPanel && (
                 <span className="answered-count">
                   <Users size={18} />
                   {Object.keys(room.answers).length} /{' '}
@@ -1605,7 +1701,7 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
             </div>
             <motion.section
               key={`question-${index}`}
-              initial={{
+              initial={display ? false : {
                 opacity: 0,
                 y: reducedMotion ? 0 : -24,
                 rotateX: reducedMotion ? 0 : 12,
@@ -1618,10 +1714,11 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
               <div className="question-tags">
                 <span>{question?.category}</span>
                 <span>{question?.difficulty}</span>
-                {!showingResult && untimed && (
+                {!display && !showingResult && untimed && (
                   <span className="open-round">No time limit</span>
                 )}
-                {!showingResult && !untimed && (
+                {reading && <span className="open-round">Listen to the question</span>}
+                {!reading && !showingResult && !untimed && (
                   <span
                     className={`timer ${remaining <= 5 ? 'urgent' : ''}`}
                     aria-label={`${remaining} seconds remaining`}
@@ -1665,7 +1762,7 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
                   Read the question on the big screen.
                 </p>
               )}
-              {!showingResult && !untimed && (
+              {!reading && !showingResult && !untimed && (
                 <div
                   className="timer-track"
                   role="progressbar"
@@ -1737,7 +1834,7 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
               </div>
             )}
             {role === 'player' &&
-              !showingResult &&
+              !reading && !showingResult &&
               !own &&
               !pending &&
               remaining === 0 && (
@@ -1777,7 +1874,7 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
                       {['A', 'B', 'C', 'D'][i]}
                     </span>
                     <span>{option}</span>
-                    {broadcast && showingResult && correct && (
+                    {controls && showingResult && correct && (
                       <span className="correct-label">CORRECT ANSWER</span>
                     )}
                     {correct && (
@@ -1792,7 +1889,7 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
                 );
                 return broadcast ? (
                   <motion.div
-                    initial={{
+                    initial={display ? false : {
                       opacity: 0,
                       x: reducedMotion ? 0 : i % 2 ? 35 : -35,
                       scale: reducedMotion ? 1 : 0.95,
@@ -1826,7 +1923,7 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
                 );
               })}
             </div>
-            {broadcast && !showingResult && (
+            {controls && !showingResult && (
               <div
                 className="contestant-rail"
                 aria-label="Contestant answer status"
@@ -1898,6 +1995,8 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
                 <span>
                   {showingResult
                     ? 'The scores are in. Ready for the next round?'
+                    : reading
+                      ? 'The answer timer starts when the narration finishes.'
                     : state.phase === 'closing'
                       ? 'Answers locked. Checking the scores…'
                       : untimed
@@ -1908,7 +2007,7 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
                   <button
                     className="primary-button"
                     disabled={busy || !connected}
-                    onClick={() => void action(() => startNext(code))}
+                    onClick={() => void action(nextRound)}
                   >
                     {busy ? (
                       <BusyIcon />
@@ -1925,9 +2024,9 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
                   <button
                     className="secondary-button"
                     disabled={busy || !connected}
-                    onClick={() => void action(reveal)}
+                    onClick={() => void action(reading ? () => openAnswerWindow(code, index, state.startedAt) : reveal)}
                   >
-                    Reveal answer <ArrowRight size={18} />
+                    {reading ? 'Start answer timer' : 'Reveal answer'} <ArrowRight size={18} />
                   </button>
                 )}
               </div>
@@ -1940,7 +2039,23 @@ function ActiveRoom({ code, role }: { code: string; role: RoomRole }) {
               )
             )}
           </div>
-          {showingResult && (
+          {hasDiscussionPanel && !showingResult && (
+            <aside className="live-answer-count">
+              <h2>Answers received</h2>
+              <strong>{Object.keys(room.answers).length} / {Object.keys(room.players).length}</strong>
+              <progress aria-label="Answers received" value={Object.keys(room.answers).length}
+                max={Math.max(1, Object.keys(room.players).length)} />
+            </aside>
+          )}
+          {hasDiscussionPanel && showingResult && (
+            <aside className="discussion-panels">
+              {revealLeaderboard && <Scoreboard room={room} broadcast />}
+              {revealContestants && result && room.answersIndex === index && (
+                <ContestantResults key={index} room={room} index={index} />
+              )}
+            </aside>
+          )}
+          {showingResult && !display && (
             <Scoreboard
               room={room}
               uid={broadcast ? '' : uid}

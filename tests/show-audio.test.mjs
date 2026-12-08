@@ -31,6 +31,7 @@ const memoryStorage = () => {
 };
 
 test('the big screen keeps the question bed through the reveal', () => {
+  assert.equal(tvMusicBed('reading'), TV_MUSIC.question);
   assert.equal(tvMusicBed('question'), TV_MUSIC.question);
   assert.equal(tvMusicBed('closing'), TV_MUSIC.question);
   assert.equal(tvMusicBed('reveal'), TV_MUSIC.question);

@@ -281,6 +281,8 @@ test('complete two-player game, immutable answers and host-only controls', async
         difficulty: 'mixed',
         rounds: 2,
         seconds: 20,
+        revealLeaderboard: true,
+        revealContestants: false,
       },
     }),
   );
@@ -293,6 +295,8 @@ test('complete two-player game, immutable answers and host-only controls', async
     }),
   );
   await assertFails(get(ref(outsider, `${path}/state`)));
+  await assertFails(set(ref(host, `${path}/meta/settings/revealContestants`), 'yes'));
+  await assertSucceeds(set(ref(host, `${path}/meta/settings/revealContestants`), true));
   await assertFails(
     set(ref(a, `${path}/players/ben`), {
       name: 'Imposter',
@@ -335,13 +339,23 @@ test('complete two-player game, immutable answers and host-only controls', async
   );
   await assertSucceeds(
     set(ref(host, `${path}/state`), {
-      phase: 'question',
+      phase: 'reading',
       index: 0,
       startedAt: serverTimestamp(),
       durationMs: 20000,
-      question,
+      question: { ...question, voiceUrl: 'https://firebasestorage.googleapis.com/v0/b/test' },
     }),
   );
+  await assertFails(set(ref(a, `${path}/answers/q0/anna`), {
+    choice: 0,
+    submittedAt: serverTimestamp(),
+  }));
+  await assertFails(update(ref(a, `${path}/state`), {
+    phase: 'question', startedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(update(ref(host, `${path}/state`), {
+    phase: 'question', startedAt: serverTimestamp(),
+  }));
   await assertFails(
     set(ref(outsider, `${path}/players/outsider`), {
       name: 'Latecomer',

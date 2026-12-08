@@ -169,12 +169,12 @@ export function watchRoom(
         roomRef(code, 'state'),
         (snap) => {
           stopAnswers();
-          changed({ answers: {} });
+          changed({ answers: {}, answersIndex: undefined });
           const state = snap.val() as GameState | null;
           if (state && state.index >= 0)
             stopAnswers = onValue(
               roomRef(code, `answers/q${state.index}`),
-              (answers) => changed({ answers: answers.val() ?? {} }),
+              (answers) => changed({ answers: answers.val() ?? {}, answersIndex: state.index }),
               failed,
             );
         },
@@ -219,7 +219,7 @@ export function watchConnection(
     void remove(presence).catch(() => {});
   };
 }
-export async function startNext(code: string) {
+export async function startNext(code: string, narrate = false) {
   const [stateSnap, deckSnap, players] = await Promise.all([
     get(roomRef(code, 'state')),
     get(roomRef(code, 'private/deck')),
@@ -239,7 +239,7 @@ export async function startNext(code: string) {
       if (index >= deck.length) return { ...current, phase: 'finished' };
       const { id, category, difficulty, question, options, voiceUrl } = deck[index];
       return {
-        phase: 'question',
+        phase: narrate && voiceUrl && old.durationMs > 0 ? 'reading' : 'question',
         index,
         durationMs: old.durationMs,
         startedAt: serverTimestamp(),
@@ -251,6 +251,16 @@ export async function startNext(code: string) {
   if (!result.committed)
     throw new Error('The round already changed. Your screen will catch up.');
 }
+export async function openAnswerWindow(code: string, index: number, startedAt: number) {
+  const stateRef = roomRef(code, 'state');
+  const snapshot = await get(stateRef);
+  await runTransaction(stateRef, (cached) => {
+    const state: GameState | null = cached ?? snapshot.val();
+    if (state?.phase !== 'reading' || state.index !== index || state.startedAt !== startedAt) return;
+    return { ...state, phase: 'question', startedAt: serverTimestamp() };
+  }, { applyLocally: false });
+}
+
 export async function submitAnswer(
   code: string,
   index: number,
